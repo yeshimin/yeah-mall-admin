@@ -60,6 +60,14 @@
             <span class="numeric amount-strong">¥{{ Number(row.price || 0).toFixed(2) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="会员价" min-width="120" align="center">
+          <template #default="{ row }">
+            <span v-if="row.memberPrice !== null && row.memberPrice !== undefined && row.memberPrice !== ''" class="numeric">
+              ¥{{ Number(row.memberPrice).toFixed(2) }}
+            </span>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="库存数量" min-width="130" align="center">
           <template #default="{ row }">
             <span :class="stockClass(row.stock)">
@@ -136,6 +144,19 @@
             :controls="false"
             placeholder="请输入销售价格"
             style="width: 100%"
+            @change="validateMemberPrice"
+          />
+        </el-form-item>
+        <el-form-item label="会员价" prop="memberPrice">
+          <el-input-number
+            v-model="skuForm.memberPrice"
+            :min="0.01"
+            :precision="2"
+            :step="0.01"
+            :controls="false"
+            placeholder="留空表示不设置会员价"
+            style="width: 100%"
+            @change="validateMemberPrice"
           />
         </el-form-item>
         <el-form-item label="库存数量" prop="stock">
@@ -189,7 +210,30 @@ const spuNameMap = ref({})
 const spuContext = ref(null)
 
 const formRules = {
-  price: [{ required: true, message: '请输入销售价格', trigger: 'blur' }],
+  price: [
+    { required: true, message: '请输入销售价格', trigger: 'blur' },
+    {
+      trigger: 'blur',
+      validator: (rule, value, callback) => {
+        if (value === null || value === undefined || value === '') return callback()
+        if (!(Number(value) > 0)) callback(new Error('销售价格必须大于 0'))
+        else callback()
+      },
+    },
+  ],
+  memberPrice: [
+    {
+      trigger: 'blur',
+      validator: (rule, value, callback) => {
+        if (value === null || value === undefined || value === '') return callback()
+        if (!(Number(value) > 0)) return callback(new Error('会员价必须大于 0'))
+        if (skuForm.value.price !== null && skuForm.value.price !== undefined && Number(value) > Number(skuForm.value.price)) {
+          return callback(new Error('会员价不能高于销售价格'))
+        }
+        callback()
+      },
+    },
+  ],
   stock: [{ required: true, message: '请输入库存数量', trigger: 'blur' }],
   optIds: [
     {
@@ -207,7 +251,11 @@ const formRules = {
 }
 
 function createEmptyForm() {
-  return { skuId: '', spuId: '', name: '', price: null, stock: null, optIds: [] }
+  return { skuId: '', spuId: '', name: '', price: null, memberPrice: null, stock: null, optIds: [] }
+}
+
+function validateMemberPrice() {
+  formRef.value?.validateField('memberPrice').catch(() => {})
 }
 
 function getShopId() {
@@ -348,6 +396,7 @@ async function handleUpdate(row) {
     spuId: detail.spuId ?? row.spuId,
     name: detail.name ?? '',
     price: detail.price ?? null,
+    memberPrice: detail.memberPrice ?? null,
     stock: detail.stock ?? null,
     optIds: [],
   }
@@ -373,6 +422,7 @@ async function handleSubmit() {
       spuId: skuForm.value.spuId,
       name: skuForm.value.name.trim(),
       price: skuForm.value.price,
+      memberPrice: skuForm.value.memberPrice ?? null,
       stock: skuForm.value.stock,
       optIds: skuForm.value.optIds,
     }
@@ -392,7 +442,7 @@ async function handleSubmit() {
 
 async function handleDelete(row) {
   try {
-    await ElMessageBox.confirm(`确定要删除 SKU“${row.name}”吗？`, '删除确认', {
+    await ElMessageBox.confirm(`确定要删除 SKU“${row.name}”吗？已有订单、活动或锁定库存的规格不能删除。`, '删除确认', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       confirmButtonClass: 'el-button--danger',

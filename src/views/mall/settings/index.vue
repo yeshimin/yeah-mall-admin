@@ -18,6 +18,7 @@
             class="mchs-logo-upload"
             :action="merchantStorageUploadUrl"
             :headers="{ Authorization: `Bearer ${getToken()}` }"
+            :data="{ scene: 'MCH_SHOP_LOGO' }"
             :show-file-list="false"
             :disabled="logoUploading"
             accept="image/*"
@@ -64,6 +65,20 @@
               @click="form.isOpen = !form.isOpen"
             ><i /></button>
           </div>
+          <div class="mchs-business-switch">
+            <span>
+              <b>商品视频功能</b>
+              <small>开启后，已配置视频的普通商品会在 App 详情页展示；秒杀、拼团不展示</small>
+            </span>
+            <button
+              type="button"
+              class="mchs-switch"
+              :class="{ 'is-on': form.videoEnabled }"
+              :aria-pressed="form.videoEnabled"
+              aria-label="切换商品视频功能"
+              @click="form.videoEnabled = !form.videoEnabled"
+            ><i /></button>
+          </div>
           <label class="mchs-field">
             <span>平台佣金</span>
             <input :value="commissionText" disabled />
@@ -106,6 +121,7 @@ interface ShopForm {
   shopLogo: string
   shopIntro: string
   isOpen: boolean
+  videoEnabled: boolean
   settlementCommissionRate: number
   settlementDelayDays: number
 }
@@ -129,6 +145,7 @@ function emptyForm(): ShopForm {
     shopLogo: '',
     shopIntro: '',
     isOpen: true,
+    videoEnabled: false,
     settlementCommissionRate: 0,
     settlementDelayDays: 7,
   }
@@ -149,6 +166,7 @@ async function loadShop() {
     form.shopLogo = data.shopLogo || ''
     form.shopIntro = data.shopIntro || ''
     form.isOpen = data.isOpen !== false
+    form.videoEnabled = data.videoEnabled === true || Number(data.videoEnabled) === 1
     form.settlementCommissionRate = Number(data.settlementCommissionRate || 0)
     form.settlementDelayDays = Number(data.settlementDelayDays ?? 7)
     loadedForm = { ...form }
@@ -207,6 +225,7 @@ async function saveSettings() {
       shopLogo: form.shopLogo,
       shopIntro: form.shopIntro,
       isOpen: form.isOpen,
+      videoEnabled: form.videoEnabled,
     })
     form.shopName = shopName
     loadedForm = { ...form }

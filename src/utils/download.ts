@@ -13,7 +13,7 @@ export function resolveApiUrl(path: string) {
     return `/api${path}`
   }
 
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8080'
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:10020'
   return `${baseUrl}${path}`
 }
 
@@ -64,6 +64,18 @@ async function rejectDownload(response: Response, fallbackMessage: string): Prom
 
   ElMessage.error(message)
   throw new Error(message)
+}
+
+export function saveDownload(result: DownloadResult, fallbackName: string) {
+  const fileName = result.fileName || fallbackName
+  const url = URL.createObjectURL(result.blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export async function downloadByUrl(url: string, fallbackName: string): Promise<DownloadResult> {

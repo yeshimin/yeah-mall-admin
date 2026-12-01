@@ -112,6 +112,7 @@
                   class="ms-image-upload"
                   :action="uploadUrl"
                   :headers="uploadHeaders"
+                  :data="{ scene: 'MCH_ACTIVITY_IMAGE' }"
                   :show-file-list="false"
                   accept="image/*"
                   :before-upload="beforeImageUpload"

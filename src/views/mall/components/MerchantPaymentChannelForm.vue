@@ -110,6 +110,7 @@ import { getRequestErrorMessage } from '@/utils/error'
 
 const current = ref<PaymentChannelRecord>()
 const saving = ref(false)
+let loadGeneration = 0
 const form = reactive<PaymentChannelSaveData>(emptyForm())
 
 function emptyForm(): PaymentChannelSaveData {
@@ -126,12 +127,18 @@ function secretPlaceholder(configured: boolean | undefined, fallback: string) {
 
 async function load() {
   const shop = getCurrentShop()
+  const generation = ++loadGeneration
   if (!shop?.id) {
     current.value = undefined
+    Object.assign(form, emptyForm())
     return
   }
+  saving.value = false
+  current.value = undefined
+  Object.assign(form, emptyForm(), { shopId: shop.id })
   try {
     const response = await getMerchantPaymentChannel(shop.id)
+    if (generation !== loadGeneration || shop.id !== getCurrentShop()?.id) return
     current.value = response.data || undefined
     Object.assign(form, emptyForm(), current.value || {}, {
       shopId: shop.id,
@@ -144,6 +151,7 @@ async function load() {
       apiV3Key: '',
     })
   } catch (error) {
+    if (generation !== loadGeneration) return
     ElMessage.error(getRequestErrorMessage(error) || '加载支付配置失败')
   }
 }
@@ -182,6 +190,12 @@ async function save() {
     ElMessage.warning('请填写支付与退款回调地址')
     return
   }
+  if (form.shopId !== shop.id) {
+    ElMessage.warning('店铺已切换，请重新加载支付配置')
+    await load()
+    return
+  }
+  const generation = loadGeneration
   saving.value = true
   try {
     const response = await saveMerchantPaymentChannel({
@@ -191,13 +205,15 @@ async function save() {
       appTarget: '',
       collectionMode: '3',
     })
+    if (generation !== loadGeneration || shop.id !== getCurrentShop()?.id) return
     current.value = response.data
     ElMessage.success('支付配置已保存')
     await load()
   } catch (error) {
+    if (generation !== loadGeneration) return
     ElMessage.error(getRequestErrorMessage(error) || '保存支付配置失败')
   } finally {
-    saving.value = false
+    if (generation === loadGeneration) saving.value = false
   }
 }
 

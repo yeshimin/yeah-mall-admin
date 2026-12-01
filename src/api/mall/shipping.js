@@ -26,31 +26,6 @@ export function saveShippingInfo(data) {
   })
 }
 
-// 获取物流商列表
-export function getLogisticsList() {
-  return request({
-    url: '/mch/shipping/logistics/list',
-    method: 'get'
-  })
-}
-
-// 保存物流商信息
-export function saveLogistics(data) {
-  return request({
-    url: '/mch/shipping/logistics/save',
-    method: 'post',
-    data: data
-  })
-}
-
-// 删除物流商
-export function deleteLogistics(id) {
-  return request({
-    url: `/mch/shipping/logistics/delete/${id}`,
-    method: 'delete'
-  })
-}
-
 // 获取省市区树形数据
 export function getAreaTree(maxLevel = 3) {
   return request({

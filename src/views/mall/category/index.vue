@@ -132,6 +132,7 @@
             :file-type="imageTypes"
             :file-size="2"
             upload-scope="merchant"
+            scene="MCH_IMAGE"
             empty-text="上传文件"
             filled-text="更换图片"
           />

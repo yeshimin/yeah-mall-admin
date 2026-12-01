@@ -84,8 +84,14 @@
         <el-table-column label="有效期" min-width="145" align="center" header-align="center">
           <template #default="{ row }">
             <div class="mc-validity">
-              <b>{{ shortDate(row.beginTime) }}</b>
-              <small>至 {{ shortDate(row.endTime) }}</small>
+              <template v-if="row.isBirthdayCoupon">
+                <b>领取后 {{ row.birthdayValidDays }} 天</b>
+                <small>生日专属券</small>
+              </template>
+              <template v-else>
+                <b>{{ shortDate(row.beginTime) }}</b>
+                <small>至 {{ shortDate(row.endTime) }}</small>
+              </template>
             </div>
           </template>
         </el-table-column>
@@ -107,9 +113,10 @@
             <div class="mc-rules">
               <b>每人限领 {{ row.perLimit }} 张</b>
               <small class="mc-badges">
+                <span v-if="row.isBirthdayCoupon" class="mc-badge birthday">生日券</span>
                 <span v-if="row.isSupportGroupBuy" class="mc-badge group">支持拼团</span>
                 <span v-if="row.isPointsExchangeEnabled" class="mc-badge points">积分兑换</span>
-                <span v-if="!row.isSupportGroupBuy && !row.isPointsExchangeEnabled" class="mc-badge muted">普通领取</span>
+                <span v-if="!row.isBirthdayCoupon && !row.isSupportGroupBuy && !row.isPointsExchangeEnabled" class="mc-badge muted">普通领取</span>
               </small>
             </div>
           </template>
@@ -272,6 +279,18 @@
               />
             </label>
 
+            <label class="dialog-field">
+              <span>{{ form.isBirthdayCoupon ? '发放后有效天数' : '领取后有效天数' }} <em v-if="form.isBirthdayCoupon" class="mc-required">*</em></span>
+              <el-input
+                v-model="form.birthdayValidDays"
+                type="number"
+                min="1"
+                step="1"
+                :disabled="!form.isBirthdayCoupon"
+                :placeholder="form.isBirthdayCoupon ? '请输入有效天数' : '仅生日券需要填写'"
+              />
+            </label>
+
             <label class="dialog-field wide">
               <span>使用说明</span>
               <el-input
@@ -284,6 +303,13 @@
             </label>
 
             <div class="mc-switch-lines wide">
+              <label class="mc-switch-line">
+                <span><b>生日券</b><small>会员生日当天自动发放，按发放时间计算有效期</small></span>
+                <span class="mc-switch" :class="{ 'is-on': form.isBirthdayCoupon }">
+                  <input v-model="form.isBirthdayCoupon" type="checkbox" />
+                  <i></i>
+                </span>
+              </label>
               <label class="mc-switch-line">
                 <span><b>支持拼团</b><small>允许在拼团订单中使用本券</small></span>
                 <span class="mc-switch" :class="{ 'is-on': form.isSupportGroupBuy }">
@@ -299,7 +325,7 @@
                 </span>
               </label>
               <label class="mc-switch-line">
-                <span><b>立即启用</b><small>启用后买家可在领券中心看到并领取</small></span>
+                <span><b>立即启用</b><small>{{ form.isBirthdayCoupon ? '启用后按生日自动发放，不在领券中心展示' : '启用后买家可在领券中心看到并领取' }}</small></span>
                 <span class="mc-switch" :class="{ 'is-on': form.isEnabled }">
                   <input v-model="form.isEnabled" type="checkbox" />
                   <i></i>
@@ -331,10 +357,12 @@
             <span class="mc-preview-desc">{{ form.description.trim() || '使用说明将展示在这里' }}</span>
             <div class="mc-preview-meta">
               <span>{{ previewScope }}</span>
-              <span>{{ shortDate(form.beginTime) || '开始日期' }} 至 {{ shortDate(form.endTime) || '结束日期' }}</span>
+              <span v-if="form.isBirthdayCoupon">领取后 {{ form.birthdayValidDays || '—' }} 天有效</span>
+              <span v-else>{{ shortDate(form.beginTime) || '开始日期' }} 至 {{ shortDate(form.endTime) || '结束日期' }}</span>
               <span>发行 {{ Number(form.quantity || 0) || '—' }} 张 · 每人限领 {{ Number(form.perLimit || 0) || '—' }} 张</span>
             </div>
             <div class="mc-preview-badges">
+              <span v-if="form.isBirthdayCoupon">生日券</span>
               <span v-if="form.isSupportGroupBuy">支持拼团</span>
               <span v-if="form.isPointsExchangeEnabled">积分兑换</span>
               <span>{{ form.isEnabled ? '启用中' : '停用' }}</span>
@@ -455,6 +483,8 @@ function defaultForm() {
     beginTime: `${dateText(today)} 00:00:00`,
     endTime: `${dateText(end)} 23:59:59`,
     isEnabled: true,
+    isBirthdayCoupon: false,
+    birthdayValidDays: '',
     isSupportGroupBuy: false,
     isPointsExchangeEnabled: false,
   }
@@ -773,6 +803,8 @@ function openEdit(row) {
     beginTime: toDbTime(row.beginTime),
     endTime: toDbTime(row.endTime),
     isEnabled: Boolean(row.isEnabled),
+    isBirthdayCoupon: Boolean(row.isBirthdayCoupon),
+    birthdayValidDays: row.birthdayValidDays ?? '',
     isSupportGroupBuy: Boolean(row.isSupportGroupBuy),
     isPointsExchangeEnabled: Boolean(row.isPointsExchangeEnabled),
   })
@@ -830,6 +862,13 @@ function formError() {
   if (form.useRange !== '1' && !form.targetId) {
     return form.useRange === '2' ? '请选择适用商品' : '请选择适用分类'
   }
+  if (form.isBirthdayCoupon) {
+    const days = Number(form.birthdayValidDays)
+    if (form.birthdayValidDays === '' || form.birthdayValidDays === null || form.birthdayValidDays === undefined) {
+      return '生日券必须填写领取后有效天数'
+    }
+    if (!Number.isInteger(days) || days < 1) return '领取后有效天数必须为大于等于 1 的整数'
+  }
   if (!form.beginTime || !form.endTime) return '请选择优惠券有效期'
   if (toDbTime(form.beginTime) >= toDbTime(form.endTime)) return '结束时间必须晚于开始时间'
   return ''
@@ -862,6 +901,8 @@ async function save() {
     beginTime: toDbTime(form.beginTime),
     endTime: toDbTime(form.endTime),
     isEnabled: Boolean(form.isEnabled),
+    isBirthdayCoupon: Boolean(form.isBirthdayCoupon),
+    birthdayValidDays: form.isBirthdayCoupon ? Number(form.birthdayValidDays) : null,
     isSupportGroupBuy: Boolean(form.isSupportGroupBuy),
     isPointsExchangeEnabled: Boolean(form.isPointsExchangeEnabled),
   }

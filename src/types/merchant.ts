@@ -17,11 +17,19 @@ export interface MerchantEntity {
   loginAccount?: string
   avatar?: string | null
   status?: string
+  isEnabled?: boolean
   mobile?: string
   email?: string
   gender?: number
   remark?: string
   createTime?: string
+}
+
+export interface UpdateMerchantMineRequest {
+  nickname?: string
+  avatar?: string | null
+  oldPassword?: string
+  newPassword?: string
 }
 
 export interface MerchantMineVo {

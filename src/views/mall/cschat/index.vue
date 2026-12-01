@@ -31,7 +31,15 @@
               <b>{{ item.memberNickname || `用户 ${item.memberId}` }}</b>
               <small>{{ item.lastMessage || '暂无消息' }}</small>
             </span>
-            <time>{{ formatListTime(item.lastMessageTime) }}</time>
+            <span class="cs-conversation-meta">
+              <time>{{ formatListTime(item.lastMessageTime) }}</time>
+              <small v-if="Number(item.memberUnreadCount) > 0" title="会员未读数">
+                会员未读 {{ formatUnreadCount(item.memberUnreadCount) }}
+              </small>
+              <b v-if="Number(item.mchUnreadCount) > 0" class="cs-unread-badge" title="商家未读消息数">
+                {{ formatUnreadCount(item.mchUnreadCount) }}
+              </b>
+            </span>
           </button>
           <div v-if="!listLoading && !conversationList.length" class="cs-conversation-empty">
             <b>{{ keyword ? '没有匹配的会话' : '暂无客服会话' }}</b>
@@ -50,8 +58,15 @@
           <template v-if="activeConversation">
             <span class="cs-avatar">{{ initialOf(activeMemberName, activeConversation.memberId) }}</span>
             <div>
-              <b>{{ activeMemberName }}</b>
-              <span>会员 ID {{ activeConversation.memberId }} · {{ activeShopName }}</span>
+              <b>
+                {{ activeMemberName }}
+                <span :class="['cs-presence', presence.state]">
+                  <i></i>{{ presence.text }}
+                </span>
+              </b>
+              <span>
+                会员 ID {{ activeConversation.memberId }} · {{ activeShopName }} · 会员未读 {{ formatUnreadCount(activeMemberUnreadCount) }}
+              </span>
             </div>
             <span class="cs-conversation-ref">
               会话 ID <CopyableText :value="activeConversation.id" label="会话ID" />
@@ -115,6 +130,12 @@
                   </a>
                   <template v-else>{{ message.content }}</template>
                 </div>
+                <div v-if="message.status" :class="['cs-message-status', message.status]">
+                  <span>{{ message.status === 'sending' ? '发送中…' : '发送失败' }}</span>
+                  <button v-if="message.status === 'failed'" type="button" :disabled="sending" @click="retryMessage(message)">
+                    重试
+                  </button>
+                </div>
               </div>
             </article>
 
@@ -131,20 +152,50 @@
         </div>
 
         <footer class="cs-input-bar">
-          <div class="cs-attachment-wrap">
-            <button
-              type="button"
-              class="cs-attachment-button"
-              aria-label="选择附件"
-              :disabled="!!pendingAttachment?.file || sending"
-              @click="attachmentOpen = !attachmentOpen"
-            >
-              <el-icon><Plus /></el-icon>
-            </button>
-            <div v-if="attachmentOpen" class="cs-attachment-menu">
-              <button type="button" @click="chooseAttachment('image')"><el-icon><PictureFilled /></el-icon>图片</button>
-              <button type="button" @click="chooseAttachment('video')"><el-icon><VideoPlay /></el-icon>视频</button>
-              <button type="button" @click="chooseAttachment('file')"><el-icon><Document /></el-icon>文件</button>
+          <div class="cs-input-tools">
+            <div class="cs-attachment-wrap">
+              <button
+                type="button"
+                class="cs-attachment-button"
+                aria-label="选择附件"
+                :disabled="!activeConversation || !!pendingAttachment?.file || sending"
+                @click="attachmentOpen = !attachmentOpen"
+              >
+                <el-icon><Plus /></el-icon>
+              </button>
+              <div v-if="attachmentOpen" class="cs-attachment-menu">
+                <button type="button" @click="chooseAttachment('image')"><el-icon><PictureFilled /></el-icon>图片</button>
+                <button type="button" @click="chooseAttachment('video')"><el-icon><VideoPlay /></el-icon>视频</button>
+                <button type="button" @click="chooseAttachment('file')"><el-icon><Document /></el-icon>文件</button>
+              </div>
+            </div>
+            <div class="cs-quick-reply-wrap">
+              <button
+                type="button"
+                class="cs-attachment-button"
+                aria-label="选择快捷回复"
+                :disabled="!activeConversation || !!pendingAttachment?.file || sending"
+                @click="quickReplyOpen = !quickReplyOpen"
+              >
+                <el-icon><ChatDotRound /></el-icon>
+              </button>
+              <div v-if="quickReplyOpen" class="cs-quick-reply-menu">
+                <div class="cs-quick-reply-menu-head">
+                  <b>快捷回复</b>
+                  <button type="button" @click="openQuickReplyManager">管理</button>
+                </div>
+                <button
+                  v-for="reply in enabledQuickReplies"
+                  :key="reply.id"
+                  type="button"
+                  :disabled="String(reply.content || '').length > 255"
+                  :title="String(reply.content || '').length > 255 ? '内容超过255字，请在快捷回复管理中缩短' : reply.content"
+                  @click="handleQuickReplySend(reply)"
+                >
+                  {{ reply.content }}
+                </button>
+                <div v-if="!enabledQuickReplies.length" class="cs-quick-reply-empty">暂无启用的快捷回复</div>
+              </div>
             </div>
           </div>
           <input
@@ -181,8 +232,10 @@
             </div>
           </div>
 
-          <button type="button" class="cs-send-button" :disabled="sending" @click="handleSendMessage">发送</button>
+          <button type="button" class="cs-send-button" :disabled="sending || !activeConversation" @click="handleSendMessage">发送</button>
         </footer>
+
+        <QuickReplyManager v-model:visible="quickReplyManagerVisible" @changed="loadQuickReplies" />
       </main>
     </section>
   </div>
@@ -191,11 +244,21 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElIcon, ElMessage } from 'element-plus'
-import { Document, PictureFilled, Plus, Search, VideoPlay } from '@element-plus/icons-vue'
+import { ChatDotRound, Document, PictureFilled, Plus, Search, VideoPlay } from '@element-plus/icons-vue'
 import CopyableText from '@/components/mall/CopyableText.vue'
+import QuickReplyManager from './QuickReplyManager.vue'
 import wsService from '@/utils/websocket'
-import { getCurrentShop } from '@/utils/shop'
-import { initConversation, queryConversationList, queryConversationMessages, sendMessage, uploadCsMessageFile } from '@/api/mall/cschat'
+import { getCurrentShop, SHOP_CONTEXT_CHANGED } from '@/utils/shop'
+import {
+  initConversation,
+  markConversationRead,
+  queryConversationList,
+  queryConversationMessages,
+  queryConversationPresence,
+  queryQuickReplyList,
+  sendMessage,
+  uploadCsMessageFile,
+} from '@/api/mall/cschat'
 import { resolveApiUrl } from '@/utils/download'
 import '@/assets/yeah-mall-service.css'
 
@@ -231,18 +294,30 @@ const attachmentKind = ref('image')
 const pendingAttachment = ref(null)
 const attachmentPreviewUrl = ref('')
 const currentShopName = ref(getCurrentShop()?.name || '')
+const quickReplyOpen = ref(false)
+const quickReplyManagerVisible = ref(false)
+const enabledQuickReplies = ref([])
+const presence = ref({ state: 'unknown', text: '状态未知' })
+const outgoingMessages = new Map()
+const failedSends = new Map()
 
 const activeMemberName = computed(() => {
   const row = activeConversation.value
   return conversationDetail.value.memberNickname || row?.memberNickname || (row ? `用户 ${row.memberId}` : '')
 })
+const activeMemberUnreadCount = computed(() => Number(
+  conversationDetail.value.memberUnreadCount ?? activeConversation.value?.memberUnreadCount ?? 0
+))
 const activeShopName = computed(() => conversationDetail.value.shopName || currentShopName.value || '当前店铺')
 const memberInitial = computed(() => initialOf(activeMemberName.value, '买'))
 const shopInitial = computed(() => initialOf(activeShopName.value, '店'))
 
 let keywordTimer = null
 let messageRequestToken = 0
+let detailRequestToken = 0
 let listRequestToken = 0
+let shopContext = getCurrentShop()?.id || ''
+let presenceTimer = null
 
 const initialOf = (name, fallback) => {
   const value = String(name || fallback || '').trim()
@@ -305,6 +380,16 @@ const formatFileSize = (size) => {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
+const formatUnreadCount = (value) => {
+  const count = Number(value || 0)
+  return count > 99 ? '99+' : String(count)
+}
+
+const createClientMsgId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  return `cs-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+}
+
 const parseAttachment = (content, msgType) => {
   if (Number(msgType) === 2) {
     return { fileKey: content, url: getFullImageUrl(content) }
@@ -319,6 +404,94 @@ const parseAttachment = (content, msgType) => {
 }
 
 const isActive = (row) => !!activeConversation.value && String(activeConversation.value.id) === String(row.id)
+
+const loadQuickReplies = async () => {
+  if (!getCurrentShop()?.id) return
+  try {
+    const response = await queryQuickReplyList({ status: 1 })
+    if (response.code === 0 && Array.isArray(response.data)) {
+      enabledQuickReplies.value = response.data
+        .filter((item) => Number(item.status) === 1)
+        .sort((a, b) => Number(a.sort || 0) - Number(b.sort || 0) || String(b.id).localeCompare(String(a.id)))
+    } else {
+      enabledQuickReplies.value = []
+    }
+  } catch (error) {
+    console.error('获取快捷回复失败:', error)
+    enabledQuickReplies.value = []
+  }
+}
+
+const openQuickReplyManager = () => {
+  quickReplyOpen.value = false
+  quickReplyManagerVisible.value = true
+}
+
+const handleQuickReplySend = async (reply) => {
+  quickReplyOpen.value = false
+  const content = String(reply.content || '').trim()
+  if (!content) return
+  if (content.length > 255) {
+    ElMessage.warning('该快捷回复超过255字，请在快捷回复管理中缩短后再发送')
+    return
+  }
+  messageInput.value = content
+  await handleSendMessage()
+}
+
+const updateConversationUnread = (conversationId, updater) => {
+  const index = conversationList.value.findIndex((item) => String(item.id) === String(conversationId))
+  if (index < 0) return
+  const current = conversationList.value[index]
+  conversationList.value.splice(index, 1, {
+    ...current,
+    mchUnreadCount: Math.max(0, Number(updater(current.mchUnreadCount) || 0)),
+  })
+}
+
+const findLatestServerMessage = () => [...chatMessages.value]
+  .reverse()
+  .find((item) => item.id && !String(item.id).startsWith('local-'))
+
+const markConversationAsRead = async (conversationId, lastReadMessageId) => {
+  if (!conversationId || !lastReadMessageId) return
+  try {
+    await markConversationRead({ conversationId, lastReadMessageId })
+    updateConversationUnread(conversationId, () => 0)
+    if (activeConversation.value && String(activeConversation.value.id) === String(conversationId)) {
+      conversationDetail.value.mchUnreadCount = 0
+      conversationDetail.value.mchLastReadMessageId = lastReadMessageId
+      const activeIndex = conversationList.value.findIndex((item) => String(item.id) === String(conversationId))
+      if (activeIndex >= 0) activeConversation.value = conversationList.value[activeIndex]
+    }
+  } catch (error) {
+    console.error('标记客服会话已读失败:', error)
+  }
+}
+
+const loadPresence = async (conversationId) => {
+  if (!activeConversation.value || String(activeConversation.value.id) !== String(conversationId)) return
+  try {
+    const response = await queryConversationPresence(conversationId)
+    if (!activeConversation.value || String(activeConversation.value.id) !== String(conversationId)) return
+    const memberOnline = response.code === 0 ? response.data?.memberOnline : undefined
+    presence.value = typeof memberOnline === 'boolean'
+      ? { state: memberOnline ? 'online' : 'offline', text: memberOnline ? '在线' : '离线' }
+      : { state: 'unknown', text: '状态未知' }
+  } catch (error) {
+    console.error('获取买家在线状态失败:', error)
+    if (activeConversation.value && String(activeConversation.value.id) === String(conversationId)) {
+      presence.value = { state: 'unknown', text: '状态未知' }
+    }
+  }
+}
+
+const startPresencePolling = (conversationId) => {
+  if (presenceTimer) window.clearInterval(presenceTimer)
+  presence.value = { state: 'unknown', text: '状态未知' }
+  loadPresence(conversationId)
+  presenceTimer = window.setInterval(() => loadPresence(conversationId), 30000)
+}
 
 const scrollToBottom = () => {
   nextTick(() => {
@@ -396,13 +569,17 @@ const loadConversations = async ({ append = false } = {}) => {
 }
 
 const loadConversationDetail = async (conversationId) => {
+  const token = ++detailRequestToken
   try {
     const response = await initConversation({ id: conversationId })
+    if (token !== detailRequestToken) return
+    if (!activeConversation.value || String(activeConversation.value.id) !== String(conversationId)) return
     if (response.code === 0 && response.data) {
       conversationDetail.value = response.data
       if (response.data.shopName) currentShopName.value = response.data.shopName
     }
   } catch (error) {
+    if (token !== detailRequestToken) return
     console.error('获取客服会话详情失败:', error)
   }
 }
@@ -424,6 +601,7 @@ const loadMessages = async (conversationId, loadOlder = false) => {
     if (response.code === 0 && response.data) {
       const pageRecords = (response.data.records || []).map((msg) => ({
         id: msg.id,
+        clientMsgId: msg.clientMsgId,
         conversationId: msg.conversationId,
         content: msg.msgContent,
         type: Number(msg.msgDirection) === 1 ? 'receive' : 'send',
@@ -432,12 +610,24 @@ const loadMessages = async (conversationId, loadOlder = false) => {
         createTime: msg.createTime,
       }))
       const ascending = pageRecords.reverse()
+      const serverClientMsgIds = new Set(ascending.map((item) => item.clientMsgId).filter(Boolean))
+      const pendingLocalMessages = chatMessages.value.filter((item) => (
+        item.clientMsgId
+        && ['sending', 'failed'].includes(item.status)
+        && !serverClientMsgIds.has(item.clientMsgId)
+      ))
 
       if (loadOlder) {
-        chatMessages.value = [...ascending, ...chatMessages.value]
+        const seenIds = new Set(chatMessages.value.map((item) => String(item.id)))
+        const seenClientMsgIds = new Set(chatMessages.value.map((item) => item.clientMsgId).filter(Boolean))
+        const olderRecords = ascending.filter((item) => (
+          !seenIds.has(String(item.id))
+          && (!item.clientMsgId || !seenClientMsgIds.has(item.clientMsgId))
+        ))
+        chatMessages.value = [...olderRecords, ...chatMessages.value]
         messagePagination.current += 1
       } else {
-        chatMessages.value = ascending
+        chatMessages.value = [...ascending, ...pendingLocalMessages]
         messagePagination.current = 1
       }
 
@@ -480,10 +670,23 @@ const selectConversation = (row) => {
   messagePagination.hasMore = false
   messageInput.value = ''
   attachmentOpen.value = false
+  quickReplyOpen.value = false
   clearAttachment()
   nextTick(scrollToBottom)
-  loadConversationDetail(row.id)
-  loadMessages(row.id, false)
+  startPresencePolling(row.id)
+  void initializeConversation(row.id)
+}
+
+const initializeConversation = async (conversationId) => {
+  await Promise.all([
+    loadConversationDetail(conversationId),
+    loadMessages(conversationId, false),
+  ])
+  if (!activeConversation.value || String(activeConversation.value.id) !== String(conversationId)) return
+  const latestMessage = findLatestServerMessage()
+  if (latestMessage?.id) {
+    await markConversationAsRead(conversationId, latestMessage.id)
+  }
 }
 
 const handleConversationScroll = () => {
@@ -545,6 +748,118 @@ const updateConversationSummary = (conversationId, content, msgType, messageTime
   if (isActive(updated)) activeConversation.value = updated
 }
 
+const bumpMemberUnread = (conversationId) => {
+  const index = conversationList.value.findIndex((item) => String(item.id) === String(conversationId))
+  if (index >= 0) {
+    const current = conversationList.value[index]
+    const memberUnreadCount = Number(current.memberUnreadCount || 0) + 1
+    conversationList.value.splice(index, 1, { ...current, memberUnreadCount })
+  }
+  if (activeConversation.value && String(activeConversation.value.id) === String(conversationId)) {
+    conversationDetail.value.memberUnreadCount = Number(
+      conversationDetail.value.memberUnreadCount ?? activeConversation.value.memberUnreadCount ?? 0
+    ) + 1
+  }
+}
+
+const createOutgoingRecord = ({ conversationId, kind, content, type, file = null, attachment = null }) => {
+  const clientMsgId = createClientMsgId()
+  const message = {
+    id: `local-${clientMsgId}`,
+    clientMsgId,
+    conversationId,
+    content,
+    type: 'send',
+    msgType: type,
+    attachment,
+    createTime: nowStamp(),
+    status: 'sending',
+  }
+  const record = {
+    clientMsgId,
+    conversationId,
+    kind,
+    content,
+    type,
+    file,
+    uploaded: false,
+    message,
+  }
+  outgoingMessages.set(clientMsgId, record)
+  chatMessages.value.push(message)
+  scrollToBottom()
+  return record
+}
+
+const deliverOutgoingMessage = async (record) => {
+  record.message.status = 'sending'
+  failedSends.delete(record.clientMsgId)
+  try {
+    if (record.kind === 'attachment' && !record.uploaded) {
+      const result = await uploadCsMessageFile(record.file)
+      if (result.code !== 0 || !result.data?.fileKey) {
+        throw new Error('附件上传失败')
+      }
+      const fileKey = result.data.fileKey
+      const msgType = record.message.msgType
+      record.content = msgType === 2
+        ? fileKey
+        : JSON.stringify({
+            fileKey,
+            fileName: record.file.name.slice(0, 72),
+            fileSize: record.file.size || 0,
+          })
+      record.type = msgType
+      record.uploaded = true
+      record.message.content = record.content
+      record.message.attachment = parseAttachment(record.content, msgType)
+    }
+
+    await sendMessage({
+      category: 'biz-handle',
+      command: 'cs-chat.mch',
+      subCmd: 'msg.mch2mem',
+      payload: {
+        conversationId: record.conversationId,
+        content: record.content,
+        type: record.type,
+        clientMsgId: record.clientMsgId,
+      },
+    })
+
+    const createTime = nowStamp()
+    record.message.status = 'sent'
+    record.message.createTime = createTime
+    updateConversationSummary(record.conversationId, record.content, record.type, createTime)
+    bumpMemberUnread(record.conversationId)
+    messagePagination.total += 1
+    messagePagination.hasMore = chatMessages.value.length < messagePagination.total
+
+    if (record.kind === 'attachment') {
+      if (pendingAttachment.value?.clientMsgId === record.clientMsgId) clearAttachment()
+      const label = record.type === 2 ? '图片' : record.type === 3 ? '视频' : '文件'
+      ElMessage.success(`${label}已发送`)
+    } else {
+      ElMessage.success('消息已发送')
+    }
+    if (activeConversation.value && String(activeConversation.value.id) === String(record.conversationId)) {
+      scrollToBottom()
+    }
+    return true
+  } catch (error) {
+    record.message.status = 'failed'
+    failedSends.set(record.clientMsgId, record)
+    if (record.kind === 'text' && activeConversation.value
+      && String(activeConversation.value.id) === String(record.conversationId)
+      && !messageInput.value.trim()) {
+      messageInput.value = record.content
+    }
+    console.error('发送客服消息失败:', error)
+    ElMessage.error(error instanceof Error ? error.message : '发送消息失败')
+    return false
+  }
+}
+
 const handleSendMessage = async () => {
   if (sending.value || !activeConversation.value) return
   if (!messageInput.value.trim() && !pendingAttachment.value?.file) return
@@ -552,97 +867,60 @@ const handleSendMessage = async () => {
   sending.value = true
   try {
     if (pendingAttachment.value?.file) {
-      await sendAttachmentMessage()
+      const attachment = pendingAttachment.value
+      const clientMsgId = attachment.clientMsgId || createClientMsgId()
+      attachment.clientMsgId = clientMsgId
+      let record = failedSends.get(clientMsgId)
+      if (!record) {
+        const msgType = attachment.kind === 'image' ? 2 : attachment.kind === 'video' ? 3 : 4
+        const preview = attachment.kind === 'image'
+          ? { url: attachmentPreviewUrl.value }
+          : { fileName: attachment.file.name, fileSize: attachment.file.size || 0 }
+        record = createOutgoingRecord({
+          conversationId: activeConversation.value.id,
+          kind: 'attachment',
+          content: '',
+          type: msgType,
+          file: attachment.file,
+          attachment: preview,
+        })
+      }
+      await deliverOutgoingMessage(record)
     } else {
-      await sendTextMessage()
+      const conversationId = activeConversation.value.id
+      const content = messageInput.value.trim()
+      let record = Array.from(failedSends.values()).find((item) => (
+        String(item.conversationId) === String(conversationId)
+        && item.kind === 'text'
+        && item.content === content
+      ))
+      if (!record) {
+        record = createOutgoingRecord({
+          conversationId,
+          kind: 'text',
+          content,
+          type: 1,
+          attachment: null,
+        })
+        messageInput.value = ''
+      }
+      await deliverOutgoingMessage(record)
     }
-  } catch (error) {
-    console.error('发送客服消息失败:', error)
-    ElMessage.error(error instanceof Error ? error.message : '发送消息失败')
   } finally {
     sending.value = false
   }
 }
 
-const sendTextMessage = async () => {
-  const conversationId = activeConversation.value.id
-  const content = messageInput.value.trim()
-  await sendMessage({
-    category: 'biz-handle',
-    command: 'cs-chat.mch',
-    subCmd: 'msg.mch2mem',
-    payload: {
-      conversationId,
-      content,
-      type: 1,
-    },
-  })
-
-  const createTime = nowStamp()
-  chatMessages.value.push({
-    id: `local-${Date.now()}`,
-    conversationId,
-    content,
-    type: 'send',
-    msgType: 1,
-    attachment: null,
-    createTime,
-  })
-  updateConversationSummary(conversationId, content, 1, createTime)
-  messagePagination.total += 1
-  messagePagination.hasMore = chatMessages.value.length < messagePagination.total
-  if (messageInput.value.trim() === content) messageInput.value = ''
-  scrollToBottom()
-  ElMessage.success('消息已发送')
-}
-
-const sendAttachmentMessage = async () => {
-  const conversationId = activeConversation.value.id
-  const attachment = pendingAttachment.value
-  const result = await uploadCsMessageFile(attachment.file)
-
-  if (result.code !== 0 || !result.data?.fileKey) {
-    throw new Error('附件上传失败')
+const retryMessage = async (message) => {
+  if (sending.value || !message.clientMsgId) return
+  const record = outgoingMessages.get(message.clientMsgId)
+  if (!record || record.message.status !== 'failed') return
+  sending.value = true
+  try {
+    await deliverOutgoingMessage(record)
+  } finally {
+    sending.value = false
   }
-
-  const fileKey = result.data.fileKey
-  const msgType = attachment.kind === 'image' ? 2 : attachment.kind === 'video' ? 3 : 4
-  const content = msgType === 2
-    ? fileKey
-    : JSON.stringify({
-        fileKey,
-        fileName: attachment.file.name.slice(0, 72),
-        fileSize: attachment.file.size || 0,
-      })
-
-  await sendMessage({
-    category: 'biz-handle',
-    command: 'cs-chat.mch',
-    subCmd: 'msg.mch2mem',
-    payload: {
-      conversationId,
-      content,
-      type: msgType,
-    },
-  })
-
-  const createTime = nowStamp()
-  chatMessages.value.push({
-    id: `local-${Date.now()}`,
-    conversationId,
-    content,
-    type: 'send',
-    msgType,
-    attachment: parseAttachment(content, msgType),
-    createTime,
-  })
-  updateConversationSummary(conversationId, content, msgType, createTime)
-  messagePagination.total += 1
-  messagePagination.hasMore = chatMessages.value.length < messagePagination.total
-  const label = attachment.kind === 'image' ? '图片' : attachment.kind === 'video' ? '视频' : '文件'
-  clearAttachment()
-  scrollToBottom()
-  ElMessage.success(`${label}已发送`)
 }
 
 const chooseAttachment = (kind) => {
@@ -659,7 +937,7 @@ const handleAttachmentChange = (event) => {
   // 只有真正选中文件才创建待发送附件；取消选择时保持无占位。
   if (!file) return
   if (attachmentPreviewUrl.value) URL.revokeObjectURL(attachmentPreviewUrl.value)
-  pendingAttachment.value = { kind: attachmentKind.value, file }
+  pendingAttachment.value = { kind: attachmentKind.value, file, clientMsgId: createClientMsgId() }
   attachmentPreviewUrl.value = attachmentKind.value === 'image' ? URL.createObjectURL(file) : ''
   messageInput.value = ''
 }
@@ -680,12 +958,21 @@ const handleWebSocketMessage = (message) => {
   if (!payload) return
 
   const receiveTime = payload.createTime || nowStamp()
+  const isActiveConversation = !!activeConversation.value
+    && String(payload.conversationId) === String(activeConversation.value.id)
+  if (isActiveConversation && payload.messageId
+    && chatMessages.value.some((item) => String(item.id) === String(payload.messageId))) return
+
+  updateConversationUnread(
+    payload.conversationId,
+    isActiveConversation ? () => 0 : (count) => Number(count || 0) + 1,
+  )
   updateConversationSummary(payload.conversationId, payload.content, Number(payload.type) || 1, receiveTime)
 
-  if (activeConversation.value && String(payload.conversationId) === String(activeConversation.value.id)) {
-    if (payload.messageId && chatMessages.value.some((item) => String(item.id) === String(payload.messageId))) return
+  if (isActiveConversation) {
     chatMessages.value.push({
       id: payload.messageId || `ws-${Date.now()}`,
+      clientMsgId: payload.clientMsgId,
       conversationId: payload.conversationId,
       content: payload.content,
       type: 'receive',
@@ -693,26 +980,77 @@ const handleWebSocketMessage = (message) => {
       attachment: parseAttachment(payload.content, payload.type),
       createTime: receiveTime,
     })
+    conversationDetail.value.mchUnreadCount = 0
     messagePagination.total += 1
     scrollToBottom()
+    if (payload.messageId) {
+      void markConversationAsRead(payload.conversationId, payload.messageId)
+    }
+    void loadPresence(payload.conversationId)
   }
   ElMessage.info('收到买家新消息')
 }
 
 const handleWebSocketReconnect = () => {
   loadConversations()
-  if (activeConversation.value) loadMessages(activeConversation.value.id, false)
+  loadQuickReplies()
+  if (activeConversation.value) {
+    const conversationId = activeConversation.value.id
+    void loadPresence(conversationId)
+    void loadMessages(conversationId, false).then(() => {
+      if (!activeConversation.value || String(activeConversation.value.id) !== String(conversationId)) return
+      const latestMessage = findLatestServerMessage()
+      if (latestMessage?.id) void markConversationAsRead(conversationId, latestMessage.id)
+    })
+  }
+}
+
+const handleShopContextChanged = () => {
+  const nextShop = getCurrentShop()?.id || ''
+  if (nextShop === shopContext) return
+  shopContext = nextShop
+  currentShopName.value = getCurrentShop()?.name || ''
+  listRequestToken += 1
+  messageRequestToken += 1
+  detailRequestToken += 1
+  if (presenceTimer) window.clearInterval(presenceTimer)
+  presenceTimer = null
+  conversationList.value = []
+  conversationPage.value = 1
+  conversationTotal.value = 0
+  conversationHasMore.value = false
+  activeConversation.value = null
+  conversationDetail.value = {}
+  chatMessages.value = []
+  messagePagination.current = 1
+  messagePagination.total = 0
+  messagePagination.hasMore = false
+  enabledQuickReplies.value = []
+  quickReplyManagerVisible.value = false
+  pendingAttachment.value = null
+  attachmentOpen.value = false
+  listLoading.value = false
+  listLoadingMore.value = false
+  messagesLoading.value = false
+  historyLoading.value = false
+  loadConversations()
+  loadQuickReplies()
 }
 
 onMounted(() => {
+  window.addEventListener(SHOP_CONTEXT_CHANGED, handleShopContextChanged)
   loadConversations()
+  loadQuickReplies()
   wsService.onMessage(handleWebSocketMessage)
   wsService.onReconnect(handleWebSocketReconnect)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener(SHOP_CONTEXT_CHANGED, handleShopContextChanged)
   if (keywordTimer) window.clearTimeout(keywordTimer)
+  if (presenceTimer) window.clearInterval(presenceTimer)
   messageRequestToken += 1
+  detailRequestToken += 1
   listRequestToken += 1
   if (attachmentPreviewUrl.value) URL.revokeObjectURL(attachmentPreviewUrl.value)
   wsService.offMessage(handleWebSocketMessage)

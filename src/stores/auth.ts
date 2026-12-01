@@ -294,7 +294,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function canAccessPath(path: string) {
-    return accessiblePaths.value.has(path)
+    return hasWildcardPermission.value || accessiblePaths.value.has(path)
   }
 
   function hasPermission(permission?: string) {
@@ -310,6 +310,24 @@ export const useAuthStore = defineStore('auth', () => {
       return true
     }
     return validPermissions.some((permission) => hasPermission(permission))
+  }
+
+  /**
+   * 商城旧菜单可能尚未拆分动作资源：未声明动作权限时沿用页面可见性，
+   * 一旦后台配置了该动作资源，则必须显式勾选才显示操作。
+   */
+  function hasActionPermission(permission?: string, allowUndeclared = false) {
+    if (!permission || hasPermission(permission)) {
+      return true
+    }
+    if (!allowUndeclared) {
+      return false
+    }
+    const isDeclared = (nodes: ResourceTreeNode[]): boolean => nodes.some((node) => (
+      (isEnabledResource(node) && node.permission === permission)
+      || (node.children ? isDeclared(node.children) : false)
+    ))
+    return !isDeclared(resources.value)
   }
 
   function canAction(
@@ -341,6 +359,7 @@ export const useAuthStore = defineStore('auth', () => {
     canAccessPath,
     hasPermission,
     hasAnyPermission,
+    hasActionPermission,
     canAction,
     clearAuth,
     logout,

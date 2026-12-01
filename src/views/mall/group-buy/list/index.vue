@@ -63,7 +63,7 @@
 
       <el-table data-ym-table="r71"
         v-loading="loading"
-        :data="pagedRows"
+        :data="allRows"
         row-key="id"
       >
         <el-table-column label="活动信息" min-width="240">
@@ -784,6 +784,7 @@ const router = useRouter()
 
 const activeTab = ref('all')
 const loading = ref(false)
+let listRequestToken = 0
 const allRows = ref<GroupBuyActivity[]>([])
 const page = reactive({ current: 1, size: 10, total: 0 })
 const filters = reactive<{ keyword: string; enabled: boolean | '' }>({ keyword: '', enabled: '' })
@@ -801,18 +802,10 @@ const stats = reactive<ActivityStats>({
 })
 const toggleLoadingId = ref<string | number | null>(null)
 
-const filtered = computed(() => (
-  activeTab.value === 'all'
-    ? allRows.value
-    : allRows.value.filter((row) => String(row.status) === activeTab.value)
-))
-const pagedRows = computed(() => filtered.value.slice((page.current - 1) * page.size, page.current * page.size))
-
-watch(filtered, (rows) => {
-  page.total = rows.length
-  const maxPage = Math.max(1, Math.ceil(rows.length / page.size))
-  if (page.current > maxPage) page.current = maxPage
-}, { immediate: true })
+watch(activeTab, () => {
+  page.current = 1
+  void loadList()
+})
 
 const detailVisible = ref(false)
 const detailRow = ref<GroupBuyActivity | null>(null)
@@ -923,13 +916,16 @@ async function loadStats() {
 }
 
 async function loadList() {
+  const requestToken = ++listRequestToken
   loading.value = true
   try {
     const result = await queryGroupBuyActivityList({
-      current: 1,
-      size: 500,
+      current: page.current,
+      size: page.size,
       ...buildQuery(applied),
+      ...(activeTab.value !== 'all' ? { status: activeTab.value } : {}),
     }) as unknown as PageResponse<GroupBuyActivity>
+    if (requestToken !== listRequestToken) return
     allRows.value = (result.data?.records || [])
       .filter((row) => row && row.id !== undefined && row.id !== null)
       .map((row) => ({
@@ -952,10 +948,16 @@ async function loadList() {
         createTime: displayTime(row.createTime),
         updateTime: displayTime(row.updateTime),
       }))
+    page.total = Number(result.data?.total) || 0
+    const maxPage = Math.max(1, Math.ceil(page.total / page.size))
+    if (page.current > maxPage) {
+      page.current = maxPage
+      await loadList()
+    }
   } catch {
     // 请求错误已由全局拦截器提示
   } finally {
-    loading.value = false
+    if (requestToken === listRequestToken) loading.value = false
   }
 }
 
@@ -989,6 +991,7 @@ function resetFilters() {
 function handlePageChange({ page: nextPage, limit }: { page: number; limit: number }) {
   page.current = nextPage
   page.size = limit
+  void loadList()
 }
 
 function openDetail(row: GroupBuyActivity) {

@@ -29,6 +29,7 @@
         </el-form-item>
       </el-form>
       <div class="mall-business-actions">
+        <el-button type="primary" plain @click="levelDrawerVisible = true">会员等级</el-button>
         <el-button :loading="exporting" @click="exportMembers">
           <el-icon><Download /></el-icon>导出结果
         </el-button>
@@ -60,6 +61,15 @@
             <span v-else>-</span>
           </template>
         </el-table-column>
+        <el-table-column label="会员等级" min-width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.levelName" type="warning" effect="light">{{ row.levelName }}</el-tag>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="成长值" min-width="92" align="right">
+          <template #default="{ row }">{{ formatNumber(row.growthValue) }}</template>
+        </el-table-column>
         <el-table-column label="可用积分" min-width="92" align="right">
           <template #default="{ row }">{{ formatNumber(row.pointsBalance) }}</template>
         </el-table-column>
@@ -84,7 +94,8 @@
                 <el-dropdown-menu>
                   <el-dropdown-item :command="MEMBER_ACTION.INCREASE_POINTS">增加积分</el-dropdown-item>
                   <el-dropdown-item :command="MEMBER_ACTION.DECREASE_POINTS">扣减积分</el-dropdown-item>
-                  <el-dropdown-item :command="MEMBER_ACTION.VIEW_POINTS_LEDGER" divided>积分流水</el-dropdown-item>
+                  <el-dropdown-item :command="MEMBER_ACTION.ADJUST_GROWTH" divided>调整成长值</el-dropdown-item>
+                  <el-dropdown-item :command="MEMBER_ACTION.VIEW_POINTS_LEDGER">积分流水</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -128,6 +139,14 @@
 
         <div class="member-metrics">
           <div class="member-metric">
+            <span>会员等级</span>
+            <strong class="member-level-name">{{ detail.member.levelName || '普通会员' }}</strong>
+          </div>
+          <div class="member-metric">
+            <span>成长值</span>
+            <strong>{{ formatNumber(detail.member.growthValue) }}</strong>
+          </div>
+          <div class="member-metric">
             <span>可用积分</span>
             <strong>{{ formatNumber(detail.member.pointsBalance) }}</strong>
           </div>
@@ -167,8 +186,9 @@
       </div>
       <template #footer>
         <div v-if="detail.member" class="member-detail-actions">
+          <el-button @click="openGrowthAdjust(detail.member)">调整成长值</el-button>
           <el-button @click="openAdjust(detail.member, 'increase')">调整积分</el-button>
-          <el-button type="primary" @click="openLedger(detail.member)">查看积分流水</el-button>
+          <el-button type="primary" @click="openLedger(detail.member)">积分流水</el-button>
         </div>
       </template>
     </el-drawer>
@@ -179,6 +199,9 @@
       :member="adjust.member"
       @saved="loadMembers"
     />
+
+    <MemberLevelDrawer v-model="levelDrawerVisible" />
+    <GrowthAdjustDialog v-model="growthAdjust.visible" :member="growthAdjust.member" @saved="handleGrowthSaved" />
   </div>
 </template>
 
@@ -193,6 +216,8 @@ import { getStoragePreviewUrl } from '@/utils/storage'
 import { queryMembers } from '@/api/mall/member'
 import { getMemberGenderText, MEMBER_ACTION } from '@/constants/member'
 import PointsAdjustDialog from '../member-points/components/PointsAdjustDialog.vue'
+import MemberLevelDrawer from './components/MemberLevelDrawer.vue'
+import GrowthAdjustDialog from './components/GrowthAdjustDialog.vue'
 
 interface MemberRecord {
   id: string | number
@@ -202,6 +227,9 @@ interface MemberRecord {
   avatar?: string
   gender?: number
   birthday?: string
+  growthValue?: number
+  levelId?: string | number
+  levelName?: string
   pointsBalance?: number
   totalPointsEarned?: number
   totalPointsUsed?: number
@@ -229,6 +257,11 @@ const adjust = reactive({
   visible: false,
   type: 'increase' as 'increase' | 'decrease',
   member: { memberId: '', memberName: '', balance: 0 },
+})
+const levelDrawerVisible = ref(false)
+const growthAdjust = reactive({
+  visible: false,
+  member: { memberId: '', memberName: '', growthValue: 0 },
 })
 
 function displayName(row: MemberRecord) {
@@ -294,6 +327,13 @@ async function loadMembers(reset = false) {
   }
 }
 
+async function handleGrowthSaved() {
+  await loadMembers()
+  if (!detail.member) return
+  const updated = members.value.find((row) => String(row.id) === String(detail.member?.id))
+  if (updated) Object.assign(detail.member, updated)
+}
+
 function resetQuery() {
   query.keyword = ''
   query.pointsRange = ''
@@ -322,6 +362,15 @@ function openAdjust(row: MemberRecord, type: 'increase' | 'decrease') {
   adjust.visible = true
 }
 
+function openGrowthAdjust(row: MemberRecord) {
+  growthAdjust.member = {
+    memberId: String(row.id),
+    memberName: displayName(row),
+    growthValue: Number(row.growthValue || 0),
+  }
+  growthAdjust.visible = true
+}
+
 function openLedger(row: MemberRecord) {
   router.push({ path: '/mall/member-points', query: { tab: 'ledger', memberId: String(row.id) } })
 }
@@ -329,6 +378,10 @@ function openLedger(row: MemberRecord) {
 function handleMoreCommand(command: string, row: MemberRecord) {
   if (command === MEMBER_ACTION.INCREASE_POINTS || command === MEMBER_ACTION.DECREASE_POINTS) {
     openAdjust(row, command === MEMBER_ACTION.INCREASE_POINTS ? 'increase' : 'decrease')
+    return
+  }
+  if (command === MEMBER_ACTION.ADJUST_GROWTH) {
+    openGrowthAdjust(row)
     return
   }
   if (command === MEMBER_ACTION.VIEW_POINTS_LEDGER) {
@@ -354,12 +407,14 @@ async function exportMembers() {
       ElMessage.warning('没有可导出的会员')
       return
     }
-    const header = ['会员ID', '昵称', '账号', '手机号', '可用积分', '累计获得', '累计使用', '注册时间']
+    const header = ['会员ID', '昵称', '账号', '手机号', '会员等级', '成长值', '可用积分', '累计获得', '累计使用', '注册时间']
     const lines = [header.join(','), ...rows.map((row: MemberRecord) => [
       row.id,
       row.nickname || '',
       row.account || '',
       row.mobile || '',
+      row.levelName || '',
+      row.growthValue ?? 0,
       row.pointsBalance ?? 0,
       row.totalPointsEarned ?? 0,
       row.totalPointsUsed ?? 0,
@@ -532,7 +587,7 @@ onMounted(() => loadMembers())
 
 .member-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
   gap: 10px;
 }
 
@@ -546,6 +601,11 @@ onMounted(() => loadMembers())
 .member-metric span {
   color: var(--mall-muted);
   font-size: 11px;
+}
+
+.member-metric .member-level-name {
+  font-family: inherit;
+  font-size: 14px;
 }
 
 .member-metric strong {

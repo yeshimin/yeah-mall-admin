@@ -17,10 +17,10 @@
         </el-form-item>
       </el-form>
       <div class="mall-business-actions">
-        <el-button type="danger" plain :disabled="selectedIds.length === 0" @click="handleDelete()">
+        <el-button v-if="canDeleteMerchant" type="danger" plain :disabled="selectedIds.length === 0" @click="handleDelete()">
           <el-icon><Delete /></el-icon>批量删除
         </el-button>
-        <el-button type="primary" @click="openCreateDialog"><el-icon><Plus /></el-icon>新增商家</el-button>
+        <el-button v-if="canCreateMerchant" type="primary" @click="openCreateDialog"><el-icon><Plus /></el-icon>新增商家</el-button>
       </div>
     </section>
 
@@ -57,14 +57,14 @@
           <template #default="{ row }">
             <div class="table-row-actions">
               <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-              <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
-              <el-dropdown trigger="click" @command="handleMoreCommand($event, row)">
+              <el-button v-if="canUpdateMerchant" link type="primary" @click="openEditDialog(row)">编辑</el-button>
+              <el-dropdown v-if="canUpdateMerchant || canDeleteMerchant" trigger="click" @command="handleMoreCommand($event, row)">
                 <el-button link type="primary">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="resetPassword">重置密码</el-dropdown-item>
-                    <el-dropdown-item command="toggleStatus">{{ row.isEnabled ? '停用账号' : '启用账号' }}</el-dropdown-item>
-                    <el-dropdown-item command="delete" divided>删除商家</el-dropdown-item>
+                    <el-dropdown-item v-if="canUpdateMerchant" command="resetPassword">重置密码</el-dropdown-item>
+                    <el-dropdown-item v-if="canUpdateMerchant" command="toggleStatus">{{ row.isEnabled ? '停用账号' : '启用账号' }}</el-dropdown-item>
+                    <el-dropdown-item v-if="canDeleteMerchant" command="delete" divided>删除商家</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -112,9 +112,9 @@
       </div>
       <template #footer>
         <div v-if="merchantDetail" class="merchant-detail-actions">
-          <el-button @click="openResetPasswordDialog(merchantDetail)">重置密码</el-button>
-          <el-button @click="handleToggleStatus(merchantDetail)">{{ merchantDetail.isEnabled ? '停用账号' : '启用账号' }}</el-button>
-          <el-button type="primary" @click="openEditFromDetail">编辑商家</el-button>
+          <el-button v-if="canUpdateMerchant" @click="openResetPasswordDialog(merchantDetail)">重置密码</el-button>
+          <el-button v-if="canUpdateMerchant" @click="handleToggleStatus(merchantDetail)">{{ merchantDetail.isEnabled ? '停用账号' : '启用账号' }}</el-button>
+          <el-button v-if="canUpdateMerchant" type="primary" @click="openEditFromDetail">编辑商家</el-button>
         </div>
       </template>
     </el-drawer>
@@ -150,7 +150,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -159,11 +159,16 @@ import MallPagination from '@/components/mall/MallPagination.vue'
 import { createMerchant, deleteMerchants, getMerchantDetail, queryMerchants, resetMerchantPassword, updateMerchant, updateMerchantStatus } from '@/api/mall/platform'
 import type { MerchantDetailRecord, MerchantForm, MerchantRecord } from '@/types/mall'
 import { sha256Hex } from '@/utils/crypto'
+import { useAuthStore } from '@/stores/auth'
 import { getRequestErrorMessage, isUserCancel } from '@/utils/error'
 
 type MerchantMoreCommand = 'resetPassword' | 'toggleStatus' | 'delete'
 
 const router = useRouter()
+const authStore = useAuthStore()
+const canCreateMerchant = computed(() => authStore.hasPermission('admin:merchant:create'))
+const canUpdateMerchant = computed(() => authStore.hasPermission('admin:merchant:update'))
+const canDeleteMerchant = computed(() => authStore.hasPermission('admin:merchant:delete'))
 const formRef = ref<FormInstance>()
 const passwordFormRef = ref<FormInstance>()
 const loading = ref(false)
@@ -231,9 +236,14 @@ function handleReset() { searchForm.keyword = ''; searchForm.isEnabled = undefin
 function handlePagination(value: { page: number; limit: number }) { pagination.current = value.page; pagination.size = value.limit; void loadMerchants() }
 function merchantInitial(merchant?: Pick<MerchantRecord, 'loginAccount' | 'nickname'>) { return String(merchant?.nickname || merchant?.loginAccount || '商').trim().slice(0, 1).toUpperCase() }
 function handleSelectionChange(rows: MerchantRecord[]) { selectedIds.value = rows.map((row) => row.id) }
-function openCreateDialog() { resetForm(); dialogVisible.value = true }
+function openCreateDialog() {
+  if (!canCreateMerchant.value) return
+  resetForm()
+  dialogVisible.value = true
+}
 
 async function openEditDialog(row: MerchantRecord) {
+  if (!canUpdateMerchant.value) return
   try {
     const response = await getMerchantDetail(row.id)
     editingId.value = row.id
@@ -263,6 +273,7 @@ function openResetPasswordDialog(row: MerchantRecord) {
 }
 
 async function handleSubmit() {
+  if (editingId.value ? !canUpdateMerchant.value : !canCreateMerchant.value) return
   if (!formRef.value || submitting.value) return
   try {
     await formRef.value.validate()
@@ -278,6 +289,7 @@ async function handleSubmit() {
 }
 
 async function handleResetPassword() {
+  if (!canUpdateMerchant.value) return
   if (!passwordFormRef.value || !passwordMerchant.value || passwordSubmitting.value) return
   try {
     await passwordFormRef.value.validate()
@@ -291,6 +303,7 @@ async function handleResetPassword() {
 }
 
 async function handleToggleStatus(row: MerchantRecord) {
+  if (!canUpdateMerchant.value) return
   const nextEnabled = !row.isEnabled
   const action = nextEnabled ? '启用' : '停用'
   try {
@@ -311,6 +324,7 @@ function handleMoreCommand(command: MerchantMoreCommand, row: MerchantRecord) {
 }
 
 async function handleDelete(row?: MerchantRecord) {
+  if (!canDeleteMerchant.value) return
   const ids = row ? [row.id] : selectedIds.value
   if (!ids.length) return
   try {

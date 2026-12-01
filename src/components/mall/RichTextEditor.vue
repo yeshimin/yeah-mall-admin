@@ -84,7 +84,7 @@ function selectAndUploadImage(editor: Quill) {
     const file = input.files?.[0]
     if (!file) return
     const response = props.uploadScope === 'merchant'
-      ? await uploadMerchantStorageFile(file)
+      ? await uploadMerchantStorageFile(file, 'MCH_RICH_TEXT_IMAGE')
       : await uploadStorageFile({ file, isPublic: true, isUsed: false })
     const range = editor.getSelection(true)
     editor.insertEmbed(range.index, 'image', getStoragePreviewUrl(response.data.fileKey), 'user')

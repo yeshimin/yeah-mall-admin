@@ -4,6 +4,7 @@ import type {
   MerchantLoginVo,
   MerchantMineVo,
   MerchantResourceTreeNode,
+  UpdateMerchantMineRequest,
 } from '@/types/merchant'
 
 export function loginMerchant(payload: MerchantLoginRequest) {
@@ -26,5 +27,13 @@ export function getMerchantMineResources() {
   return request<MerchantResourceTreeNode[]>({
     url: '/mch/merchant/mineResources',
     method: 'get',
+  })
+}
+
+export function updateMerchantMine(payload: UpdateMerchantMineRequest) {
+  return request<void>({
+    url: '/mch/merchant/updateMine',
+    method: 'post',
+    data: payload,
   })
 }

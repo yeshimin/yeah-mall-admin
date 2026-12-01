@@ -7,6 +7,7 @@ export const MEMBER_GENDER = Object.freeze({
 export const MEMBER_ACTION = Object.freeze({
   INCREASE_POINTS: 'increase-points',
   DECREASE_POINTS: 'decrease-points',
+  ADJUST_GROWTH: 'adjust-growth',
   VIEW_POINTS_LEDGER: 'view-points-ledger',
 })
 

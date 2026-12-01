@@ -1,0 +1,123 @@
+/* 分销管理页面通用排版间距 */
+
+/* 表单：说明文字独占一行，避免和输入框/单选按钮挤在同一行 */
+.distribution-settings-page .distribution-form .el-form-item {
+  margin-bottom: 20px;
+}
+
+.distribution-settings-page .distribution-form .el-form-item__content {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.distribution-settings-page .distribution-field-tip {
+  flex: 0 0 100%;
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* 表单两列间距，纵向交给 el-form-item 的 margin-bottom */
+.distribution-settings-page .distribution-form-grid {
+  gap: 0 32px;
+}
+
+/* 标题区与开关 */
+.distribution-settings-page .distribution-form-head {
+  gap: 20px;
+  padding-bottom: 20px;
+}
+
+.distribution-settings-page .distribution-form-head .el-switch {
+  gap: 8px;
+  flex: none;
+}
+
+.distribution-settings-page .distribution-form-head .el-switch__label {
+  padding: 0 6px;
+}
+
+.distribution-settings-page .distribution-field-tip .el-link {
+  margin: 0 3px;
+  vertical-align: baseline;
+}
+
+.distribution-settings-page .distribution-form-actions {
+  padding-top: 18px;
+}
+
+/* 底部操作按钮 */
+.distribution-form-actions,
+.distribution-panel-head,
+.distribution-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.distribution-form-actions,
+.distribution-panel-head {
+  flex-wrap: wrap;
+}
+
+.distribution-row-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.distribution-form-actions .el-button + .el-button,
+.distribution-panel-head .el-button + .el-button,
+.distribution-row-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.distribution-row-actions .el-button.is-link {
+  padding: 0 2px;
+}
+
+/* 查询区换行间距 */
+.distribution-settings-page .mall-query-form,
+.distribution-promoters-page .mall-query-form,
+.distribution-product-page .mall-query-form,
+.distribution-commissions-page .mall-query-form,
+.distribution-payouts-page .mall-query-form {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+/* Tab 与内容之间留白 */
+.distribution-payouts-page .el-tabs__header {
+  margin-bottom: 16px;
+}
+
+/* 商品费率汇总条换行 */
+.distribution-product-page .distribution-rate-summary {
+  row-gap: 8px;
+}
+
+/* 表格操作按钮不贴单元格边缘 */
+.distribution-promoters-page .el-table td .cell,
+.distribution-product-page .el-table td .cell,
+.distribution-commissions-page .el-table td .cell,
+.distribution-payouts-page .el-table td .cell,
+.distribution-overview-page .el-table td .cell {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+/* 表格内文字与状态标签之间留白 */
+.distribution-promoters-page .el-table .el-tag,
+.distribution-commissions-page .el-table .el-tag,
+.distribution-payouts-page .el-table .el-tag {
+  margin: 2px 0;
+}
+
+/* 弹窗内表单与按钮 */
+.distribution-promoters-page .el-dialog .el-input,
+.distribution-payouts-page .el-dialog .el-input {
+  margin-top: 4px;
+}
+
+.distribution-promoters-page .el-dialog__footer,
+.distribution-payouts-page .el-dialog__footer {
+  padding-top: 8px;
+}

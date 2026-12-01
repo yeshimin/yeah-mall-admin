@@ -36,9 +36,10 @@ export function uploadStorageFile(payload: UploadStorageRequest) {
 /**
  * 上传商家业务文件
  */
-export function uploadMerchantStorageFile(file: File) {
+export function uploadMerchantStorageFile(file: File, scene?: string) {
   const formData = new FormData()
   formData.append('file', file)
+  if (scene) formData.append('scene', scene)
 
   return request<UploadStorageResponse>({
     url: '/mch/storage/upload',

@@ -153,6 +153,9 @@
             <ReadOnlyStatus :tone="detail.isOpen ? 'success' : 'warning'">
               {{ detail.isOpen ? '营业中' : '已停业' }}
             </ReadOnlyStatus>
+            <ReadOnlyStatus :tone="detail.videoEnabled ? 'success' : 'neutral'">
+              {{ detail.videoEnabled ? '商品视频已开启' : '商品视频未开启' }}
+            </ReadOnlyStatus>
           </div>
         </div>
 
@@ -219,6 +222,10 @@
             <el-option label="已停用" :value="false" />
           </el-select>
           <div class="form-tip">停用后平台不再允许该店铺交易</div>
+        </el-form-item>
+        <el-form-item label="商品视频功能">
+          <el-switch v-model="form.videoEnabled" />
+          <div class="form-tip">开启后，已配置视频的普通商品会在 App 详情页展示；秒杀、拼团不展示</div>
         </el-form-item>
         <el-form-item label="平台佣金比例">
           <div class="number-field">
@@ -308,6 +315,7 @@ const form = reactive<ShopForm>({
   settlementCommissionRate: 0,
   settlementDelayDays: 7,
   isEnabled: true,
+  videoEnabled: false,
 })
 
 function validateShopNo(_rule: unknown, value: string | undefined, callback: (error?: Error) => void) {
@@ -343,6 +351,7 @@ function resetForm() {
     settlementCommissionRate: 0,
     settlementDelayDays: 7,
     isEnabled: true,
+    videoEnabled: false,
   })
   formRef.value?.clearValidate()
 }
@@ -444,6 +453,7 @@ function assignForm(record: ShopRecord) {
     settlementCommissionRate: Number(record.settlementCommissionRate || 0),
     settlementDelayDays: Number(record.settlementDelayDays ?? 7),
     isEnabled: record.isEnabled !== false,
+    videoEnabled: record.videoEnabled === true || Number(record.videoEnabled) === 1,
   })
 }
 

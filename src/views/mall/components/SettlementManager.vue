@@ -56,6 +56,17 @@
           <el-form-item label="结算批次">
             <el-input v-model="filters.settlementNo" clearable placeholder="请输入结算批次编号" />
           </el-form-item>
+          <el-form-item label="结算时间">
+            <el-date-picker
+              v-model="settledDateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              range-separator="至"
+              clearable
+            />
+          </el-form-item>
         </el-form>
         <div class="settlement-filter-actions">
           <el-button @click="reset">重置</el-button>
@@ -63,6 +74,9 @@
         </div>
       </div>
       <div class="mall-business-actions settlement-business-actions">
+        <el-button v-if="canExportSettlement" :loading="exportLoading" @click="exportSettlement">
+          <el-icon><Download /></el-icon>导出对账
+        </el-button>
         <el-button
           v-if="scope === 'platform'"
           type="primary"
@@ -254,11 +268,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { TableInstance } from 'element-plus'
-import { Filter, Warning } from '@element-plus/icons-vue'
+import { Download, Filter, Warning } from '@element-plus/icons-vue'
 import MallPagination from '@/components/mall/MallPagination.vue'
 import StorageFileUpload from '@/components/mall/StorageFileUpload.vue'
 import CopyableText from '@/components/mall/CopyableText.vue'
 import { queryShops } from '@/api/mall/platform'
+import { exportSettlements } from '@/api/mall/export'
+import { useAuthStore } from '@/stores/auth'
 import {
   confirmPlatformSettlement,
   previewPlatformSettlement,
@@ -275,10 +291,14 @@ import { getCurrentShop, SHOP_CONTEXT_CHANGED } from '@/utils/shop'
 import { getRequestErrorMessage } from '@/utils/error'
 
 const props = defineProps<{ scope: 'platform' | 'merchant' }>()
+const authStore = useAuthStore()
+const canExportSettlement = computed(() => authStore.hasActionPermission('mall:settlement:export'))
 const imageTypes = ['jpg', 'jpeg', 'png', 'webp']
 
 const tableRef = ref<TableInstance>()
 const loading = ref(false)
+const exportLoading = ref(false)
+const settledDateRange = ref<[string, string] | null>(null)
 const records = ref<SettlementRecord[]>([])
 const selected = ref<SettlementRecord[]>([])
 const shopOptions = ref<ShopRecord[]>([])
@@ -399,6 +419,23 @@ function baseParams(shopId?: string) {
     orderNo: filters.orderNo || undefined,
     bizType: filters.bizType || undefined,
     settlementNo: filters.settlementNo || undefined,
+    settledTimeStart: settledDateRange.value?.[0] ? `${settledDateRange.value[0]} 00:00:00` : undefined,
+    settledTimeEnd: settledDateRange.value?.[1] ? `${settledDateRange.value[1]} 23:59:59` : undefined,
+  }
+}
+
+async function exportSettlement() {
+  const shopId = scopedShopId()
+  if (props.scope === 'merchant' && !shopId) {
+    ElMessage.warning('请先选择店铺')
+    return
+  }
+  exportLoading.value = true
+  try {
+    await exportSettlements({ ...baseParams(shopId), status: filters.status || undefined }, props.scope === 'platform')
+    ElMessage.success('结算对账文件已生成')
+  } finally {
+    exportLoading.value = false
   }
 }
 
@@ -447,6 +484,7 @@ function search() {
 
 function reset() {
   Object.assign(filters, { shopId: '', orderNo: '', bizType: '', status: '', settlementNo: '' })
+  settledDateRange.value = null
   search()
 }
 

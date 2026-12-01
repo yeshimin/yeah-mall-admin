@@ -25,6 +25,7 @@ const props = withDefaults(defineProps<{
   fileType?: string[]
   isUsed?: boolean
   uploadScope?: 'platform' | 'merchant'
+  scene?: string
   emptyText?: string
   filledText?: string
 }>(), {
@@ -60,7 +61,7 @@ async function upload(options: { file: File; onSuccess: (value: unknown) => void
   uploading.value = true
   try {
     const response = props.uploadScope === 'merchant'
-      ? await uploadMerchantStorageFile(options.file)
+      ? await uploadMerchantStorageFile(options.file, props.scene)
       : await uploadStorageFile({ file: options.file, isPublic: true, isUsed: props.isUsed })
     emit('update:modelValue', response.data.fileKey)
     options.onSuccess(response.data)

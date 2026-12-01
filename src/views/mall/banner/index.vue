@@ -188,7 +188,7 @@
           <label class="mchs-field wide">
             <span>跳转目标</span>
             <input v-model="editor.target" placeholder="留空表示不跳转，例如 /pages/product/list?category=home" />
-            <small>支持 App 站内 /pages/ 路径，可带查询参数；留空时点击轮播图不跳转。</small>
+            <small>需为 App 已注册的 /pages/ 页面路径，可带查询参数；留空时点击轮播图不跳转。</small>
           </label>
           <div class="mchs-banner-row">
             <label class="mchs-field">
@@ -281,6 +281,58 @@ const TARGET_PRESETS: Record<string, string> = {
   拼团活动: '/pages/group-buy/list',
   秒杀活动: '/pages/seckill/list',
 }
+// 与 App pages.json 注册页面保持一致，避免轮播跳到不存在的页面
+const APP_PAGE_PATHS = new Set([
+  '/pages/index/index',
+  '/pages/category/category',
+  '/pages/shop/list',
+  '/pages/shop/detail',
+  '/pages/cart/cart',
+  '/pages/profile/profile',
+  '/pages/profile/points',
+  '/pages/distribution/my-shops',
+  '/pages/distribution/center',
+  '/pages/distribution/team',
+  '/pages/distribution/commissions',
+  '/pages/distribution/payouts',
+  '/pages/points-mall/list',
+  '/pages/points-mall/detail',
+  '/pages/points-mall/confirm',
+  '/pages/points-mall/orders',
+  '/pages/points-mall/order-detail',
+  '/pages/login/index',
+  '/pages/register/index',
+  '/pages/product/list',
+  '/pages/product/detail',
+  '/pages/product/reviews',
+  '/pages/order/confirm',
+  '/pages/order/list',
+  '/pages/order/pay-result',
+  '/pages/order/detail',
+  '/pages/order/logistics',
+  '/pages/order/refund-apply',
+  '/pages/order/refund-detail',
+  '/pages/customer-service/index',
+  '/pages/address/list',
+  '/pages/address/edit',
+  '/pages/order/review',
+  '/pages/order/review-detail',
+  '/pages/profile/edit',
+  '/pages/profile/settings',
+  '/pages/profile/notifications',
+  '/pages/profile/privacy',
+  '/pages/profile/favorites',
+  '/pages/profile/browse-history',
+  '/pages/profile/feedback',
+  '/pages/profile/about',
+  '/pages/seckill/list',
+  '/pages/seckill/product-list',
+  '/pages/group-buy/list',
+  '/pages/group-buy/product-list',
+  '/pages/coupons/list',
+  '/pages/coupons/center',
+  '/pages/coupons/select',
+])
 
 const loading = ref(false)
 const rows = ref<BannerRecord[]>([])
@@ -481,8 +533,8 @@ async function saveEditor() {
     return
   }
   const target = editor.target.trim()
-  if (target && !target.startsWith('/pages/')) {
-    ElMessage.warning('跳转目标必须以 /pages/ 开头的站内路径')
+  if (target && !APP_PAGE_PATHS.has(target.split('?')[0] || '')) {
+    ElMessage.warning('跳转目标必须是 App 已注册的页面路径，例如 /pages/product/list')
     return
   }
   if (!editor.sort || Number(editor.sort) < 1) {

@@ -266,6 +266,11 @@
   white-space: nowrap;
 }
 
+.mc-badge.birthday {
+  color: var(--ym-danger);
+  background: var(--ym-danger-soft);
+}
+
 .mc-badge.group {
   color: var(--ym-info);
   background: var(--ym-info-soft);

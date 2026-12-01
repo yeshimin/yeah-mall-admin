@@ -168,6 +168,58 @@
             upload-scope="merchant"
             placeholder="输入商品详情说明，可插入图片并进行基础排版。"
           />
+          <div class="mp-video-editor">
+            <div class="mp-video-heading">
+              <b>商品视频</b>
+              <span>MP4，最大 50MB；仅在普通商品详情展示，秒杀和拼团场景不展示。</span>
+            </div>
+            <el-alert
+              v-if="!shopVideoEnabled"
+              type="warning"
+              :closable="false"
+              show-icon
+              title="当前店铺未开启商品视频功能，保存后不会在 App 展示。"
+            />
+            <div class="mp-video-fields">
+              <div class="mp-video-field">
+                <span class="mp-video-label">视频文件</span>
+                <video
+                  v-if="editorForm.videoFileKey"
+                  class="mp-video-preview"
+                  :src="getStoragePreviewUrl(editorForm.videoFileKey)"
+                  controls
+                  playsinline
+                ></video>
+                <StorageFileUpload
+                  v-model="editorForm.videoFileKey"
+                  :file-size="50"
+                  :file-type="['mp4']"
+                  upload-scope="merchant"
+                  scene="MCH_PRODUCT_VIDEO"
+                  empty-text="上传商品视频"
+                />
+                <el-button v-if="editorForm.videoFileKey" link type="danger" @click="editorForm.videoFileKey = ''">移除视频</el-button>
+              </div>
+              <div class="mp-video-field">
+                <span class="mp-video-label">视频封面</span>
+                <StorageImage
+                  v-if="editorForm.videoCoverFileKey"
+                  :src="editorForm.videoCoverFileKey"
+                  :width="160"
+                  :height="100"
+                />
+                <StorageFileUpload
+                  v-model="editorForm.videoCoverFileKey"
+                  :file-size="10"
+                  :file-type="['jpg', 'jpeg', 'png', 'webp']"
+                  upload-scope="merchant"
+                  scene="MCH_PRODUCT_VIDEO_COVER"
+                  empty-text="上传视频封面"
+                />
+                <el-button v-if="editorForm.videoCoverFileKey" link type="danger" @click="editorForm.videoCoverFileKey = ''">移除封面</el-button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div v-show="editorStep === 2" class="mp-spec-editor">
@@ -290,6 +342,7 @@ import { ArrowDown, Close, Filter, Picture, Plus } from '@element-plus/icons-vue
 import CopyableText from '@/components/mall/CopyableText.vue'
 import MallPagination from '@/components/mall/MallPagination.vue'
 import RichTextEditor from '@/components/mall/RichTextEditor.vue'
+import StorageFileUpload from '@/components/mall/StorageFileUpload.vue'
 import StorageImage from '@/components/mall/StorageImage.vue'
 import { getCurrentShop } from '@/utils/shop'
 import { getRequestErrorMessage, isUserCancel } from '@/utils/error'
@@ -298,6 +351,8 @@ import { createSpuImage, deleteSpuImage, listSpuImages } from '@/api/mall/spuIma
 import { uploadMerchantStorageFile } from '@/api/storage'
 import { getCategoryTree } from '@/api/mall/category'
 import { listSpecDef, listSpecOptDef } from '@/api/mall/specDef'
+import { getMchShopDetail } from '@/api/mall/shop'
+import { getStoragePreviewUrl } from '@/utils/storage'
 
 defineOptions({ name: 'ProductSpuPage' })
 
@@ -322,6 +377,7 @@ const editorForm = ref(createEmptyForm())
 const activeSpecId = ref(null)
 const selectedSpecs = ref([])
 const originalDetailDesc = ref('')
+const shopVideoEnabled = ref(false)
 
 const imageVisible = ref(false)
 const imageTab = ref('main')
@@ -361,7 +417,7 @@ const specSummary = computed(() =>
 )
 
 function createEmptyForm() {
-  return { id: '', name: '', subtitle: '', categoryId: '', detailDesc: '' }
+  return { id: '', name: '', subtitle: '', categoryId: '', detailDesc: '', videoFileKey: '', videoCoverFileKey: '' }
 }
 
 function getShopId() {
@@ -374,6 +430,15 @@ function collectLeaves(nodes = [], out = []) {
     if (node.children?.length) collectLeaves(node.children, out)
   }
   return out
+}
+
+async function loadShopVideoStatus() {
+  try {
+    const response = await getMchShopDetail(getShopId())
+    shopVideoEnabled.value = response.data?.videoEnabled === true || Number(response.data?.videoEnabled) === 1
+  } catch {
+    shopVideoEnabled.value = false
+  }
 }
 
 async function fetchCategoryTree() {
@@ -473,6 +538,7 @@ async function handleAdd() {
   activeSpecId.value = null
   editorStep.value = 0
   editorVisible.value = true
+  void loadShopVideoStatus()
   await fetchSpecs()
 }
 
@@ -500,6 +566,8 @@ async function handleUpdate(row) {
     subtitle: detail.subtitle ?? '',
     categoryId: detail.categoryId ? String(detail.categoryId) : '',
     detailDesc: detail.detailDesc ?? '',
+    videoFileKey: detail.videoFileKey ?? '',
+    videoCoverFileKey: detail.videoCoverFileKey ?? '',
   }
   originalDetailDesc.value = detail.detailDesc || ''
   selectedSpecs.value = (detail.specs || []).map((spec) => ({
@@ -508,6 +576,7 @@ async function handleUpdate(row) {
   }))
   editorStep.value = 0
   editorVisible.value = true
+  void loadShopVideoStatus()
   await fetchSpecs()
   const firstPicked = selectedSpecs.value.find((spec) => spec.optIds.length)
   activeSpecId.value = firstPicked?.specId ?? specList.value[0]?.id ?? null
@@ -548,6 +617,8 @@ async function submitEditor() {
       subtitle: editorForm.value.subtitle.trim(),
       categoryId: editorForm.value.categoryId,
       detailDesc,
+      videoFileKey: editorForm.value.videoFileKey,
+      videoCoverFileKey: editorForm.value.videoFileKey ? editorForm.value.videoCoverFileKey : '',
       specs: selectedSpecs.value
         .filter((spec) => spec.optIds.length)
         .map((spec) => ({ specId: spec.specId, optIds: spec.optIds })),
@@ -600,7 +671,7 @@ async function handleDelete(row) {
   const targets = row?.id ? [row.id] : selectedRows.value.map((item) => item.id)
   try {
     await ElMessageBox.confirm(
-      `确认要删除选中的 ${targets.length} 个商品吗？删除后关联 SKU 与规格配置将一并移除。`,
+      `确认要删除选中的 ${targets.length} 个商品吗？仅未产生订单、活动和锁定库存的商品可删除，关联 SKU 与规格配置将一并移除。`,
       '删除确认',
       {
         confirmButtonText: '确定',
@@ -657,7 +728,7 @@ function beforeImageUpload(file) {
 async function uploadMainImage(option) {
   uploading.value = true
   try {
-    const res = await uploadMerchantStorageFile(option.file)
+    const res = await uploadMerchantStorageFile(option.file, 'MCH_PRODUCT_IMAGE')
     mainImageKey.value = res.data?.fileKey || ''
     ElMessage.success('主图已上传，点击「完成」保存')
     option.onSuccess?.(res)
@@ -673,7 +744,7 @@ async function uploadMainImage(option) {
 async function uploadCarouselImage(option) {
   uploading.value = true
   try {
-    const res = await uploadMerchantStorageFile(option.file)
+    const res = await uploadMerchantStorageFile(option.file, 'MCH_PRODUCT_IMAGE')
     const key = res.data?.fileKey || ''
     carouselImages.value = [
       ...carouselImages.value,
@@ -754,5 +825,55 @@ onMounted(() => {
 <style scoped>
 .mp-carousel-list :deep(.el-upload) {
   display: flex;
+}
+
+.mp-video-editor {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.mp-video-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.mp-video-heading span {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.mp-video-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 18px;
+}
+
+.mp-video-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mp-video-label {
+  font-weight: 600;
+}
+
+.mp-video-preview {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  background: #000;
+}
+
+@media (max-width: 760px) {
+  .mp-video-fields {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

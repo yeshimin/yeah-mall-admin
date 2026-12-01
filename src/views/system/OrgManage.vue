@@ -118,7 +118,7 @@
           />
         </el-form-item>
         <el-form-item label="组织名称" prop="name">
-          <el-input v-model="form.name" placeholder="请输入组织名称"></el-input>
+          <el-input v-model="form.name" maxlength="16" placeholder="请输入组织名称"></el-input>
         </el-form-item>
         <el-form-item label="排序" prop="sort">
           <el-input-number v-model="form.sort" :min="1" :max="999"></el-input-number>
@@ -226,7 +226,7 @@ function warnNoPermission() {
 const formRules = reactive<FormRules>({
   name: [
     { required: true, message: '请输入组织名称', trigger: 'blur' },
-    { min: 2, max: 50, message: '组织名称长度在 2 到 50 个字符', trigger: 'blur' },
+    { min: 2, max: 16, message: '组织名称长度在 2 到 16 个字符', trigger: 'blur' },
   ],
   sort: [{ required: true, message: '请输入排序', trigger: 'blur' }],
 })

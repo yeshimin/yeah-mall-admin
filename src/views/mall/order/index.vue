@@ -60,7 +60,7 @@
         </el-form-item>
       </el-form>
       <div class="mall-business-actions">
-        <el-button :loading="exporting" @click="exportCsv">
+        <el-button v-if="canExportOrders" :loading="exporting" @click="exportCsv">
           <el-icon><Document /></el-icon>导出 CSV
         </el-button>
       </div>
@@ -91,10 +91,13 @@
         <el-table-column label="下单时间" prop="createTime" sortable="custom" min-width="144" align="center">
           <template #default="{ row }">{{ row.createTime || '—' }}</template>
         </el-table-column>
-        <el-table-column label="实付金额" min-width="92" align="center">
+        <el-table-column label="商品成交额" min-width="100" align="center">
           <template #default="{ row }">
             <span class="amount-strong">{{ moMoney(row.finalAmount) }}</span>
           </template>
+        </el-table-column>
+        <el-table-column label="资金实付" min-width="92" align="center">
+          <template #default="{ row }">{{ moMoney(row.payAmount) }}</template>
         </el-table-column>
         <el-table-column label="订单状态" min-width="106" align="center">
           <template #default="{ row }">
@@ -131,10 +134,10 @@
           <template #default="{ row }">
             <div class="mo-row-actions">
               <el-button link type="primary" @click="handleOrderDetail(row)">详情</el-button>
-              <el-button v-if="String(row.status) === '2'" link type="primary" @click="handleDeliver(row)">发货</el-button>
-              <el-button v-else-if="String(row.status) === '3'" link type="primary" @click="handleDeliver(row)">更新物流</el-button>
-              <el-button v-else-if="moCanProcess(row)" link type="primary" @click="handleProcessRefund(row)">售后处理</el-button>
-              <el-button v-else-if="moCanReceive(row)" link type="primary" @click="handleReceive(row)">确认收货</el-button>
+              <el-button v-if="canShipOrder && String(row.status) === '2'" link type="primary" @click="handleDeliver(row)">发货</el-button>
+              <el-button v-else-if="canShipOrder && String(row.status) === '3'" link type="primary" @click="handleDeliver(row)">更新物流</el-button>
+              <el-button v-else-if="canProcessAftersale && moCanProcess(row)" link type="primary" @click="handleProcessRefund(row)">售后处理</el-button>
+              <el-button v-else-if="canProcessAftersale && moCanReceive(row)" link type="primary" @click="handleReceive(row)">确认收货</el-button>
               <el-dropdown trigger="click" popper-class="mp-row-menu" @command="(cmd) => handleRowCommand(cmd, row)">
                 <el-button link type="primary">
                   更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -142,10 +145,10 @@
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="detail">查看完整详情</el-dropdown-item>
-                    <el-dropdown-item v-if="String(row.status) === '2'" command="ship">订单发货</el-dropdown-item>
-                    <el-dropdown-item v-if="String(row.status) === '3'" command="ship">更新物流</el-dropdown-item>
-                    <el-dropdown-item v-if="moCanProcess(row)" command="process">售后处理</el-dropdown-item>
-                    <el-dropdown-item v-if="moCanReceive(row)" command="receive">确认收货</el-dropdown-item>
+                    <el-dropdown-item v-if="canShipOrder && String(row.status) === '2'" command="ship">订单发货</el-dropdown-item>
+                    <el-dropdown-item v-if="canShipOrder && String(row.status) === '3'" command="ship">更新物流</el-dropdown-item>
+                    <el-dropdown-item v-if="canProcessAftersale && moCanProcess(row)" command="process">售后处理</el-dropdown-item>
+                    <el-dropdown-item v-if="canProcessAftersale && moCanReceive(row)" command="receive">确认收货</el-dropdown-item>
                     <el-dropdown-item v-if="hasRefund(row)" command="records">退款记录</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -226,7 +229,7 @@
             <span>商品总额<b>{{ moMoney(currentOrder.totalAmount) }}</b></span>
             <span>优惠金额<b>-{{ moMoney(currentOrder.discountAmount) }}</b></span>
             <span>网关扣款<b>{{ moMoney(currentOrder.payAmount) }}</b></span>
-            <span class="total">实付金额<b>{{ moMoney(currentOrder.finalAmount) }}</b></span>
+            <span class="total">商品成交额<b>{{ moMoney(currentOrder.finalAmount) }}</b></span>
           </div>
         </div>
 
@@ -353,9 +356,9 @@
 
         <div class="drawer-actions">
           <el-button @click="detailVisible = false">关闭</el-button>
-          <el-button v-if="String(currentOrder.status) === '2'" type="primary" @click="openShipFromDetail">发货</el-button>
-          <el-button v-if="moCanProcess(currentOrder)" type="primary" @click="openProcessFromDetail">售后处理</el-button>
-          <el-button v-if="moCanReceive(currentOrder)" type="primary" @click="openReceiveFromDetail">确认收货</el-button>
+          <el-button v-if="canShipOrder && String(currentOrder.status) === '2'" type="primary" @click="openShipFromDetail">发货</el-button>
+          <el-button v-if="canProcessAftersale && moCanProcess(currentOrder)" type="primary" @click="openProcessFromDetail">售后处理</el-button>
+          <el-button v-if="canProcessAftersale && moCanReceive(currentOrder)" type="primary" @click="openReceiveFromDetail">确认收货</el-button>
           <el-button v-if="hasRefund(currentOrder)" @click="openRecordsFromDetail">退款记录</el-button>
         </div>
       </template>
@@ -428,7 +431,8 @@
       <div class="shipping-order"><span>订单编号</span><b class="mono">{{ processForm.orderNo }}</b></div>
       <div v-loading="processDetailLoading" class="description-grid mo-process-context">
         <div><span>售后类型</span><b>{{ moRefundType(processContext.order.refundType) }}</b></div>
-        <div><span>实付金额</span><b>{{ moMoney(processContext.order.finalAmount) }}</b></div>
+        <div><span>商品成交额</span><b>{{ moMoney(processContext.order.finalAmount) }}</b></div>
+        <div><span>资金实付</span><b>{{ moMoney(processContext.order.payAmount) }}</b></div>
         <div class="wide"><span>退款原因</span><b>{{ processContext.order.refundApplyReason || '—' }}</b></div>
         <div v-if="processContext.order.refundApplyDescription" class="wide"><span>补充说明</span><b>{{ processContext.order.refundApplyDescription }}</b></div>
         <div v-if="processContext.refundImages.length" class="wide">
@@ -627,7 +631,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search, Document, Close, Tickets, Van, Goods, ArrowDown } from '@element-plus/icons-vue'
@@ -640,13 +644,20 @@ import { queryDeliveryProviderList } from '@/api/mall/shipping'
 import CopyableText from '@/components/mall/CopyableText.vue'
 import MallPagination from '@/components/mall/MallPagination.vue'
 import StorageImage from '@/components/mall/StorageImage.vue'
-import { csvCell } from '../seckill/insight-shared'
+import { useAuthStore } from '@/stores/auth'
+import { exportOrders, normalizeOrderDateParams } from '@/api/mall/export'
+import { getCurrentShop } from '@/utils/shop'
 import '@/assets/yeah-mall-order.css'
 
 defineOptions({ name: 'MallOrderManage' })
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
+const allowUndeclaredOrderActions = computed(() => authStore.subject === 'merchant')
+const canShipOrder = computed(() => authStore.hasActionPermission('mall:order:ship', allowUndeclaredOrderActions.value))
+const canProcessAftersale = computed(() => authStore.hasActionPermission('mall:order:aftersale', allowUndeclaredOrderActions.value))
+const canExportOrders = computed(() => authStore.hasActionPermission('mall:order:export', allowUndeclaredOrderActions.value))
 
 // ===== 与原型 MerchantOrders 一致的口径 =====
 const MO_STATUS = { '1': '待付款', '2': '待发货', '3': '待收货', '4': '交易成功', '5': '交易关闭', '6': '退款', '7': '售后', '8': '待成团' }
@@ -698,12 +709,6 @@ const moTimeline = (o) => {
 
 const specText = (row) => (row.specs || []).map((s) => s.optName).filter(Boolean).join(' / ') || '—'
 
-const nowText = () => {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
 // ===== 列表 =====
 const loading = ref(false)
 const exporting = ref(false)
@@ -728,14 +733,14 @@ const buildQueryParams = () => {
     conditions_: `${sortConfig.prop}:sort:${sortConfig.order}`
   }
   if (createStartTime.value && createEndTime.value) {
-    params['createTime[0]'] = createStartTime.value
-    params['createTime[1]'] = createEndTime.value
+    params.createTimeStart = createStartTime.value
+    params.createTimeEnd = createEndTime.value
   }
   if (paySuccessStartTime.value && paySuccessEndTime.value) {
-    params['paySuccessTime[0]'] = paySuccessStartTime.value
-    params['paySuccessTime[1]'] = paySuccessEndTime.value
+    params.paySuccessTimeStart = paySuccessStartTime.value
+    params.paySuccessTimeEnd = paySuccessEndTime.value
   }
-  return params
+  return normalizeOrderDateParams(params)
 }
 
 const getOrderList = async () => {
@@ -832,55 +837,20 @@ const changePage = ({ page, limit }) => {
   getOrderList()
 }
 
-// ===== 导出 CSV（与原型同口径：13 列 + BOM + 合计行）=====
+// ===== 导出 CSV：服务端流式生成，前端不累积订单数据 =====
 const exportCsv = async () => {
-  if (!pagination.total) {
-    ElMessage.warning('当前筛选暂无订单可导出')
+  if (!canExportOrders.value) return
+  const shopId = getCurrentShop()?.id
+  if (!shopId) {
+    ElMessage.warning('请先选择店铺')
     return
   }
+  if (!validateTimeRange('下单时间', createStartTime.value, createEndTime.value)
+    || !validateTimeRange('支付时间', paySuccessStartTime.value, paySuccessEndTime.value)) return
+  exporting.value = true
   try {
-    exporting.value = true
-    const response = await queryOrderList({
-      ...buildQueryParams(),
-      current: 1,
-      size: Math.max(pagination.total, 1)
-    })
-    const rows = response.code === 0 ? (response.data?.records || []) : []
-    if (!rows.length) {
-      ElMessage.warning('当前筛选暂无订单可导出')
-      return
-    }
-    const header = ['订单编号', '订单类型', '下单时间', '支付时间', '商品总额', '优惠金额', '实付金额', '订单状态', '售后类型', '售后进度', '收货人', '联系方式', '收货地址']
-    const lines = [header.join(',')].concat(rows.map((o) => [
-      o.orderNo,
-      MO_TYPE[String(o.orderType)] || '普通订单',
-      o.createTime,
-      o.paySuccessTime || '',
-      Number(o.totalAmount || 0).toFixed(2),
-      Number(o.discountAmount || 0).toFixed(2),
-      Number(o.finalAmount || 0).toFixed(2),
-      MO_STATUS[String(o.status)] || '',
-      hasRefund(o) ? moRefundType(o.refundType) : '—',
-      moProgress(o).label,
-      o.receiverName,
-      o.receiverContact,
-      o.receiverFullAddress
-    ].map(csvCell).join(',')))
-    lines.push('')
-    lines.push(['订单数', rows.length, '实付合计', rows.reduce((s, o) => s + Number(o.finalAmount || 0), 0).toFixed(2)].map(csvCell).join(','))
-    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `商家订单_${nowText().slice(0, 10)}.csv`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-    ElMessage.success(`已导出 ${rows.length} 笔订单`)
-  } catch (error) {
-    console.error('导出订单失败:', error)
-    ElMessage.error('导出订单失败')
+    await exportOrders({ ...buildQueryParams(), shopId })
+    ElMessage.success('订单对账文件已生成')
   } finally {
     exporting.value = false
   }
@@ -991,6 +961,7 @@ const getLogisticsList = async (searchKeyword = '') => {
 }
 
 const handleDeliver = async (row) => {
+  if (!canShipOrder.value) return
   shipAction.value = row.trackingNo || String(row.status) === '3' ? 'update' : 'deliver'
   Object.assign(deliverForm, {
     orderId: row.id,
@@ -1006,6 +977,7 @@ const handleDeliver = async (row) => {
 }
 
 const handleSubmitDeliver = async () => {
+  if (!canShipOrder.value) return
   if (!deliverForm.deliveryNo.trim()) {
     ElMessage.warning('请输入物流单号')
     return
@@ -1045,6 +1017,7 @@ const processForm = reactive({ orderId: '', orderNo: '', action: 'confirm', rema
 const processContext = ref({ order: {}, refundImages: [] })
 
 const handleProcessRefund = async (row) => {
+  if (!canProcessAftersale.value) return
   Object.assign(processForm, { orderId: row.id, orderNo: row.orderNo, action: 'confirm', remark: '' })
   processContext.value = { order: row, refundImages: [] }
   processVisible.value = true
@@ -1065,6 +1038,7 @@ const handleProcessRefund = async (row) => {
 }
 
 const handleSubmitProcess = async () => {
+  if (!canProcessAftersale.value) return
   if (processForm.action === 'reject' && !processForm.remark.trim()) {
     ElMessage.warning('请填写驳回原因')
     return
@@ -1103,12 +1077,14 @@ const receiveForm = reactive({ orderId: '', orderNo: '', remark: '' })
 const receiveContext = ref({})
 
 const handleReceive = (row) => {
+  if (!canProcessAftersale.value) return
   Object.assign(receiveForm, { orderId: row.id, orderNo: row.orderNo, remark: '' })
   receiveContext.value = row
   receiveVisible.value = true
 }
 
 const handleSubmitReceive = async () => {
+  if (!canProcessAftersale.value) return
   try {
     receiveLoading.value = true
     const response = await confirmReturnReceive({ orderId: receiveForm.orderId, remark: receiveForm.remark.trim() })

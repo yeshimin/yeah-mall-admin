@@ -10,7 +10,7 @@
         />
         <div class="profile-hero__meta">
           <h1>{{ authStore.displayName }}</h1>
-          <p>{{ user?.username || '-' }}</p>
+          <p>{{ loginName || '-' }}</p>
           <div class="profile-hero__tags">
             <el-tag :type="statusTagType" effect="light">{{ statusText }}</el-tag>
             <el-tag v-if="primaryRoleName" effect="plain">{{ primaryRoleName }}</el-tag>
@@ -39,15 +39,19 @@
           </template>
 
           <el-descriptions :column="2" border>
-            <el-descriptions-item label="用户名">{{ user?.username || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="用户名">{{ loginName || '-' }}</el-descriptions-item>
             <el-descriptions-item label="昵称">{{ user?.nickname || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="手机号">{{ user?.mobile || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="邮箱">{{ user?.email || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="性别">{{ genderText }}</el-descriptions-item>
+            <template v-if="!isMerchant">
+              <el-descriptions-item label="手机号">{{ user?.mobile || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="邮箱">{{ user?.email || '-' }}</el-descriptions-item>
+              <el-descriptions-item label="性别">{{ genderText }}</el-descriptions-item>
+            </template>
             <el-descriptions-item label="状态">{{ statusText }}</el-descriptions-item>
-            <el-descriptions-item label="角色" :span="2">{{ roleNamesText }}</el-descriptions-item>
-            <el-descriptions-item label="组织" :span="2">{{ orgNamesText }}</el-descriptions-item>
-            <el-descriptions-item label="备注" :span="2">{{ user?.remark || '-' }}</el-descriptions-item>
+            <template v-if="!isMerchant">
+              <el-descriptions-item label="角色" :span="2">{{ roleNamesText }}</el-descriptions-item>
+              <el-descriptions-item label="组织" :span="2">{{ orgNamesText }}</el-descriptions-item>
+              <el-descriptions-item label="备注" :span="2">{{ user?.remark || '-' }}</el-descriptions-item>
+            </template>
           </el-descriptions>
         </el-card>
 
@@ -94,19 +98,21 @@
             <el-form-item label="昵称" prop="nickname">
               <el-input v-model="profileForm.nickname" placeholder="请输入昵称（选填）" clearable />
             </el-form-item>
-            <el-form-item label="手机号" prop="mobile">
-              <el-input v-model="profileForm.mobile" placeholder="请输入手机号" clearable />
-            </el-form-item>
-            <el-form-item label="邮箱" prop="email">
-              <el-input v-model="profileForm.email" placeholder="请输入邮箱" clearable />
-            </el-form-item>
-            <el-form-item label="性别" prop="gender">
-              <el-radio-group v-model="profileForm.gender">
-                <el-radio :value="0">未知</el-radio>
-                <el-radio :value="1">男性</el-radio>
-                <el-radio :value="2">女性</el-radio>
-              </el-radio-group>
-            </el-form-item>
+            <template v-if="!isMerchant">
+              <el-form-item label="手机号" prop="mobile">
+                <el-input v-model="profileForm.mobile" placeholder="请输入手机号" clearable />
+              </el-form-item>
+              <el-form-item label="邮箱" prop="email">
+                <el-input v-model="profileForm.email" placeholder="请输入邮箱" clearable />
+              </el-form-item>
+              <el-form-item label="性别" prop="gender">
+                <el-radio-group v-model="profileForm.gender">
+                  <el-radio :value="0">未知</el-radio>
+                  <el-radio :value="1">男性</el-radio>
+                  <el-radio :value="2">女性</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </template>
             <el-form-item class="form-actions">
               <el-button @click="resetProfileForm">重置</el-button>
               <el-button type="primary" :loading="profileSaving" @click="handleSubmitProfile">
@@ -182,7 +188,9 @@ import { uploadStorageFile } from '@/api/storage'
 import { STORAGE_UPLOAD_PATH } from '@/constants/storage'
 import { usePasswordPolicy } from '@/composables/usePasswordPolicy'
 import { updateMine } from '@/api/upms'
+import { updateMerchantMine } from '@/api/merchant'
 import { useAuthStore } from '@/stores/auth'
+import type { UpdateMerchantMineRequest } from '@/types/merchant'
 import type { UpdateMineRequest } from '@/types/upms'
 import { DEFAULT_AVATAR_URL, normalizeAvatarValue, resolveAvatarUrl } from '@/utils/avatar'
 import { sha256Hex } from '@/utils/crypto'
@@ -207,6 +215,14 @@ const defaultAvatar = DEFAULT_AVATAR_URL
 const maxAvatarSizeInMb = 5
 
 const user = computed(() => authStore.mine?.user || null)
+const isMerchant = computed(() => authStore.subject === 'merchant')
+const loginName = computed(() => {
+  const current = user.value as Record<string, unknown> | null
+  if (isMerchant.value) {
+    return String(current?.loginAccount || '')
+  }
+  return String(current?.username || '')
+})
 const primaryRoleName = computed(() => {
   const role = authStore.mine?.roles?.[0]
   return role ? formatDisabledName(role.name, role.status) : ''
@@ -260,6 +276,16 @@ const genderText = computed(() => {
 })
 
 const statusText = computed(() => {
+  if (isMerchant.value) {
+    const enabled = (user.value as Record<string, unknown> | null)?.isEnabled
+    if (enabled === true) {
+      return '启用'
+    }
+    if (enabled === false) {
+      return '禁用'
+    }
+    return '未知'
+  }
   if (user.value?.status === '1') {
     return '启用'
   }
@@ -269,7 +295,13 @@ const statusText = computed(() => {
   return '未知'
 })
 
-const statusTagType = computed(() => (user.value?.status === '2' ? 'danger' : 'success'))
+const statusTagType = computed(() => {
+  if (isMerchant.value) {
+    const enabled = (user.value as Record<string, unknown> | null)?.isEnabled
+    return enabled === false ? 'danger' : 'success'
+  }
+  return user.value?.status === '2' ? 'danger' : 'success'
+})
 
 const profileRules = reactive<FormRules>({
   nickname: [
@@ -492,7 +524,15 @@ async function handleSubmitProfile() {
       gender: normalizeGender(profileForm.gender),
       avatar,
     }
-    await updateMine(payload)
+    if (isMerchant.value) {
+      const merchantPayload: UpdateMerchantMineRequest = {
+        nickname: payload.nickname,
+        avatar,
+      }
+      await updateMerchantMine(merchantPayload)
+    } else {
+      await updateMine(payload)
+    }
     await authStore.refreshProfile()
     resetProfileForm()
     ElMessage.success('个人资料保存成功')
@@ -510,10 +550,15 @@ async function handleSubmitPassword() {
   await passwordFormRef.value.validate()
   passwordSaving.value = true
   try {
-    await updateMine({
+    const payload = {
       oldPassword: await sha256Hex(passwordForm.oldPassword.trim()),
       newPassword: await sha256Hex(passwordForm.newPassword.trim()),
-    })
+    }
+    if (isMerchant.value) {
+      await updateMerchantMine(payload)
+    } else {
+      await updateMine(payload)
+    }
     resetPasswordForm()
     ElMessage.success('密码修改成功')
   } finally {

@@ -50,6 +50,66 @@ export function initConversation(data) {
   })
 }
 
+// 标记商家已读
+export function markConversationRead(data) {
+  return request({
+    url: '/mch/csConversation/read',
+    method: 'post',
+    data,
+    suppressErrorMessage: true
+  })
+}
+
+// 查询会话双方在线状态
+export function queryConversationPresence(conversationId) {
+  return request({
+    url: '/mch/csConversation/presence',
+    method: 'get',
+    params: { conversationId },
+    suppressErrorMessage: true
+  })
+}
+
+// 查询商家快捷回复
+export function queryQuickReplyList(params = {}) {
+  const shopId = getCurrentShop()?.id || ''
+  return request({
+    url: '/mch/csQuickReply/list',
+    method: 'get',
+    params: {
+      ...params,
+      shopId
+    }
+  })
+}
+
+// 新增商家快捷回复
+export function saveQuickReply(data) {
+  return request({
+    url: '/mch/csQuickReply/save',
+    method: 'post',
+    data
+  })
+}
+
+// 编辑商家快捷回复
+export function updateQuickReply(data) {
+  return request({
+    url: '/mch/csQuickReply/update',
+    method: 'post',
+    data
+  })
+}
+
+// 删除商家快捷回复
+export function deleteQuickReplies(ids) {
+  return request({
+    url: '/mch/csQuickReply/delete',
+    method: 'post',
+    data: ids
+  })
+}
+
 // 上传客服消息附件
 export function uploadCsMessageFile(file) {
   const formData = new FormData()

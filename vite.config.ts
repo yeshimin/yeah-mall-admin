@@ -14,9 +14,11 @@ export default defineConfig(({ mode }) => {
       vueDevTools(),
     ],
     server: {
+      port: 10029,
+      host: '0.0.0.0',
       proxy: {
         '/api': {
-          target: env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080',
+          target: env.VITE_PROXY_TARGET || 'http://127.0.0.1:10020',
           changeOrigin: true,
           ws: true,
           rewrite: (path) => path.replace(/^\/api/, ''),

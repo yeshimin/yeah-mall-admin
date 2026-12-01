@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { ElNotification } from 'element-plus'
 import { getRecentMessages, getUnreadMessageCount, markMessagesRead } from '@/api/notification'
 import type { NotifMessageVo } from '@/types/notification'
 import { apiBaseUrl } from '@/utils/api-base-url'
@@ -123,9 +124,21 @@ export const useNotificationStore = defineStore('notification', () => {
         return
       }
       try {
-        const payload = JSON.parse(String(event.data)) as { type?: string }
+        const payload = JSON.parse(String(event.data)) as {
+          type?: string
+          title?: string
+          messageType?: string
+        }
         if (payload.type === 'notification.new') {
           void refreshSummary()
+          if (payload.title?.includes('[补偿告警]')) {
+            ElNotification({
+              title: payload.title,
+              message: '补偿任务执行失败，请到「商城管理 - 补偿监控」查看详情。',
+              type: 'warning',
+              duration: 8000,
+            })
+          }
         }
       } catch {
         // 非 JSON 消息由具体业务处理器自行扩展

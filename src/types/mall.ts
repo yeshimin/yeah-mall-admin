@@ -57,6 +57,7 @@ export interface ShopRecord extends MallEntity {
   settlementDelayDays?: number
   isEnabled?: boolean
   isOpen?: boolean
+  videoEnabled?: boolean
   status?: string
 }
 
@@ -68,4 +69,5 @@ export interface ShopForm {
   settlementCommissionRate?: number
   settlementDelayDays?: number
   isEnabled: boolean
+  videoEnabled?: boolean
 }

@@ -74,14 +74,12 @@
               <el-link
                 v-if="loginSubject === 'admin' && loginPageOptions.registerEnabled"
                 type="primary"
-                :underline="false"
                 @click="openRegisterDialog"
               >
                 注册账号
               </el-link>
               <el-link
                 type="primary"
-                :underline="false"
                 class="login-form-forgot"
                 @click="handleForgotPassword"
               >
@@ -719,6 +717,10 @@ onMounted(() => {
 
 .login-form-submit {
   width: 100%;
+}
+
+.login-form-links :deep(.el-link) {
+  text-decoration: none;
 }
 
 .login-form-forgot {

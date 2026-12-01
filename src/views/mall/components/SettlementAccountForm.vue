@@ -51,7 +51,7 @@
       </div>
       <div class="settlement-save-bar">
         <span>修改账户资料并提交后，将重新进入平台审核</span>
-        <el-button type="primary" :loading="saving" @click="save">提交审核</el-button>
+        <el-button type="primary" :loading="saving" :disabled="loading" @click="save">提交审核</el-button>
       </div>
     </section>
   </div>
@@ -70,7 +70,18 @@ import { getRequestErrorMessage } from '@/utils/error'
 
 const current = ref<SettlementAccountRecord>()
 const saving = ref(false)
+const loading = ref(false)
+let loadSequence = 0
 const form = reactive({ accountType: '1', accountName: '', accountNo: '', bankName: '' })
+
+function resetForm() {
+  Object.assign(form, { accountType: '1', accountName: '', accountNo: '', bankName: '' })
+}
+
+function resetAccount() {
+  current.value = undefined
+  resetForm()
+}
 
 function statusText(status: string) {
   return ({ '1': '待审核', '2': '已通过', '3': '已拒绝' } as Record<string, string>)[status] || '未知'
@@ -90,31 +101,41 @@ function handleTypeChange(value: string) {
 }
 
 async function load() {
+  const sequence = ++loadSequence
   const shopId = getCurrentShop()?.id
+  resetAccount()
+  loading.value = true
+  saving.value = false
   if (!shopId) {
-    current.value = undefined
+    loading.value = false
     return
   }
   try {
     const response = await getMerchantSettlementAccount(shopId)
+    if (sequence !== loadSequence || getCurrentShop()?.id !== shopId) return
     current.value = response.data || undefined
     if (current.value) {
       form.accountType = current.value.accountType
       form.accountName = current.value.accountName
       form.bankName = current.value.bankName || ''
-      form.accountNo = ''
     }
   } catch (error) {
+    if (sequence !== loadSequence || getCurrentShop()?.id !== shopId) return
+    resetAccount()
     ElMessage.error(getRequestErrorMessage(error) || '加载结算账户失败')
+  } finally {
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
 async function save() {
   const shopId = getCurrentShop()?.id
+  const sequence = loadSequence
   if (!shopId) {
     ElMessage.warning('请先选择店铺')
     return
   }
+  if (loading.value || saving.value) return
   if (!form.accountName.trim()) {
     ElMessage.warning('请输入收款人 / 账户名称')
     return
@@ -136,13 +157,16 @@ async function save() {
       accountNo: form.accountNo.trim(),
       bankName: form.accountType === '1' ? form.bankName.trim() : undefined,
     })
+    if (sequence !== loadSequence || getCurrentShop()?.id !== shopId) return
     current.value = response.data
     form.accountNo = ''
     ElMessage.success('收款账户已提交审核')
   } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error) || '保存结算账户失败')
+    if (sequence === loadSequence && getCurrentShop()?.id === shopId) {
+      ElMessage.error(getRequestErrorMessage(error) || '保存结算账户失败')
+    }
   } finally {
-    saving.value = false
+    if (sequence === loadSequence) saving.value = false
   }
 }
 
@@ -156,6 +180,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  loadSequence += 1
   window.removeEventListener(SHOP_CONTEXT_CHANGED, handleShopContextChanged)
 })
 </script>
