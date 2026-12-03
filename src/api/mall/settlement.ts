@@ -70,6 +70,13 @@ export interface PaymentChannelRecord {
   channelName: string
   shopId: string
   shopName: string
+  merchantId?: string
+  routeLevel?: 'PLATFORM' | 'MERCHANT' | 'SHOP'
+  reviewStatus?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED'
+  reviewRemark?: string
+  reviewTime?: string
+  createTime?: string
+  updateTime?: string
   appTarget: string
   collectionMode: string
   parentId?: string
@@ -87,6 +94,7 @@ export interface PaymentChannelRecord {
   hasPrivateKey: boolean
   hasWechatPayPublicKey: boolean
   hasApiV3Key: boolean
+  hasEnabledMerchantConfig?: boolean
 }
 
 export interface PaymentChannelSaveData {
@@ -95,7 +103,9 @@ export interface PaymentChannelSaveData {
   shopId: string
   appTarget: string
   collectionMode: string
+  routeLevel?: 'PLATFORM' | 'MERCHANT' | 'SHOP'
   parentId?: string
+  inheritMerchantConfig?: boolean
   appId?: string
   appSecret?: string
   mchId?: string
@@ -206,6 +216,26 @@ export function queryPlatformPaymentChannels() {
   return request<PaymentChannelRecord[]>({ url: '/admin/settlement/channel/query', method: 'get' })
 }
 
+export function queryPaymentChannelReviews(reviewStatus?: string) {
+  return request<PaymentChannelRecord[]>({
+    url: '/admin/settlement/channel/review/query',
+    method: 'get',
+    params: { reviewStatus },
+  })
+}
+
+export function approvePaymentChannelReview(data: { id: string; remark?: string }) {
+  return request<PaymentChannelRecord>({
+    url: '/admin/settlement/channel/review/approve',
+    method: 'post',
+    data,
+  })
+}
+
+export function rejectPaymentChannelReview(data: { id: string; remark?: string }) {
+  return request<void>({ url: '/admin/settlement/channel/review/reject', method: 'post', data })
+}
+
 export function savePlatformPaymentChannel(data: PaymentChannelSaveData) {
   return request<PaymentChannelRecord>({ url: '/admin/settlement/channel/save', method: 'post', data })
 }
@@ -220,4 +250,19 @@ export function getMerchantPaymentChannel(shopId: string) {
 
 export function saveMerchantPaymentChannel(data: PaymentChannelSaveData) {
   return request<PaymentChannelRecord>({ url: '/mch/settlement/channel/save', method: 'post', data })
+}
+
+export function getMerchantDefaultPaymentChannel() {
+  return request<PaymentChannelRecord | null>({
+    url: '/mch/settlement/channel/merchant/detail',
+    method: 'get',
+  })
+}
+
+export function saveMerchantDefaultPaymentChannel(data: PaymentChannelSaveData) {
+  return request<PaymentChannelRecord>({
+    url: '/mch/settlement/channel/merchant/save',
+    method: 'post',
+    data,
+  })
 }

@@ -266,10 +266,10 @@
         label-width="100px"
       >
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="userForm.username" placeholder="请输入用户名"></el-input>
+          <el-input v-model="userForm.username" maxlength="16" placeholder="请输入用户名"></el-input>
         </el-form-item>
         <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="userForm.nickname" placeholder="请输入昵称（选填）" clearable></el-input>
+          <el-input v-model="userForm.nickname" maxlength="16" placeholder="请输入昵称（选填）" clearable></el-input>
         </el-form-item>
         <el-form-item label="密码" prop="password" v-if="!userForm.id">
           <el-input v-model="userForm.password" type="password" placeholder="请输入密码"></el-input>
@@ -558,10 +558,10 @@ function saveDownload(blob: Blob, fileName: string) {
 const userRules = reactive<FormRules>({
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 2, max: 32, message: '用户名长度在 2 到 32 个字符', trigger: 'blur' }
+    { min: 2, max: 16, message: '用户名长度在 2 到 16 个字符', trigger: 'blur' }
   ],
   nickname: [
-    { max: 32, message: '昵称不能超过 32 个字符', trigger: 'blur' }
+    { max: 16, message: '昵称不能超过 16 个字符', trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },

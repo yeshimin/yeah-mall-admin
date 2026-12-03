@@ -155,6 +155,18 @@
             <template #label>商品副标题 <small>{{ editorForm.subtitle.length }}/128</small></template>
             <el-input v-model="editorForm.subtitle" maxlength="128" placeholder="选填，用于商品列表补充卖点" />
           </el-form-item>
+          <el-form-item label="运费模板" class="is-wide">
+            <el-select v-model="editorForm.freightTemplateId" placeholder="继承店铺默认模板" style="width: 100%">
+              <el-option label="继承店铺默认模板" value="0" />
+              <el-option
+                v-for="template in freightTemplates"
+                :key="template.id"
+                :label="template.isDefault ? `${template.name}（默认）` : template.name"
+                :value="String(template.id)"
+              />
+            </el-select>
+            <small class="form-hint">不单独选择时，使用店铺默认运费模板。</small>
+          </el-form-item>
         </el-form>
 
         <div v-if="editorStep === 1" class="mp-detail-editor">
@@ -352,6 +364,7 @@ import { uploadMerchantStorageFile } from '@/api/storage'
 import { getCategoryTree } from '@/api/mall/category'
 import { listSpecDef, listSpecOptDef } from '@/api/mall/specDef'
 import { getMchShopDetail } from '@/api/mall/shop'
+import { queryFreightTemplates } from '@/api/mall/freight'
 import { getStoragePreviewUrl } from '@/utils/storage'
 
 defineOptions({ name: 'ProductSpuPage' })
@@ -378,6 +391,7 @@ const activeSpecId = ref(null)
 const selectedSpecs = ref([])
 const originalDetailDesc = ref('')
 const shopVideoEnabled = ref(false)
+const freightTemplates = ref([])
 
 const imageVisible = ref(false)
 const imageTab = ref('main')
@@ -417,7 +431,21 @@ const specSummary = computed(() =>
 )
 
 function createEmptyForm() {
-  return { id: '', name: '', subtitle: '', categoryId: '', detailDesc: '', videoFileKey: '', videoCoverFileKey: '' }
+  return { id: '', name: '', subtitle: '', categoryId: '', detailDesc: '', videoFileKey: '', videoCoverFileKey: '', freightTemplateId: '0' }
+}
+
+async function loadFreightTemplates() {
+  const shopId = getShopId()
+  if (!shopId) {
+    freightTemplates.value = []
+    return
+  }
+  try {
+    const response = await queryFreightTemplates(shopId)
+    freightTemplates.value = response.data || []
+  } catch {
+    freightTemplates.value = []
+  }
 }
 
 function getShopId() {
@@ -539,6 +567,7 @@ async function handleAdd() {
   editorStep.value = 0
   editorVisible.value = true
   void loadShopVideoStatus()
+  void loadFreightTemplates()
   await fetchSpecs()
 }
 
@@ -568,6 +597,7 @@ async function handleUpdate(row) {
     detailDesc: detail.detailDesc ?? '',
     videoFileKey: detail.videoFileKey ?? '',
     videoCoverFileKey: detail.videoCoverFileKey ?? '',
+    freightTemplateId: detail.freightTemplateId ? String(detail.freightTemplateId) : '0',
   }
   originalDetailDesc.value = detail.detailDesc || ''
   selectedSpecs.value = (detail.specs || []).map((spec) => ({
@@ -577,6 +607,7 @@ async function handleUpdate(row) {
   editorStep.value = 0
   editorVisible.value = true
   void loadShopVideoStatus()
+  void loadFreightTemplates()
   await fetchSpecs()
   const firstPicked = selectedSpecs.value.find((spec) => spec.optIds.length)
   activeSpecId.value = firstPicked?.specId ?? specList.value[0]?.id ?? null
@@ -619,6 +650,7 @@ async function submitEditor() {
       detailDesc,
       videoFileKey: editorForm.value.videoFileKey,
       videoCoverFileKey: editorForm.value.videoFileKey ? editorForm.value.videoCoverFileKey : '',
+      freightTemplateId: editorForm.value.freightTemplateId || '0',
       specs: selectedSpecs.value
         .filter((spec) => spec.optIds.length)
         .map((spec) => ({ specId: spec.specId, optIds: spec.optIds })),

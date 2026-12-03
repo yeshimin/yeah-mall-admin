@@ -293,6 +293,7 @@ function modeText(mode: string) {
 }
 
 function scopeText(row: PaymentChannelRecord) {
+  if (row.routeLevel === 'MERCHANT') return '商家级配置'
   return row.shopId === '0' ? '平台主通道' : row.shopName || '未知店铺'
 }
 
@@ -311,7 +312,9 @@ async function load() {
       queryPlatformPaymentChannels(),
       queryShops({ current: 1, size: 500 }),
     ])
-    records.value = channelResponse.data || []
+    records.value = (channelResponse.data || []).filter(
+      (item) => item.routeLevel !== 'MERCHANT' && item.collectionMode !== '3',
+    )
     shops.value = (shopResponse.data?.records || []).map((item) => ({
       id: String(item.id), shopNo: item.shopNo || '', shopName: item.shopName,
     }))

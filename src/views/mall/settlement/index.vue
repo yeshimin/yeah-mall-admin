@@ -4,6 +4,7 @@
     <el-tab-pane label="结算台账" name="ledger"><SettlementManager scope="platform" /></el-tab-pane>
     <el-tab-pane label="账户审核" name="account"><SettlementAccountManager /></el-tab-pane>
     <el-tab-pane label="支付通道" name="channel"><PlatformPaymentChannelManager /></el-tab-pane>
+    <el-tab-pane label="支付审核" name="review"><PlatformPaymentReviewManager /></el-tab-pane>
   </el-tabs>
   </div>
 </template>
@@ -14,6 +15,7 @@ import { useRoute } from 'vue-router'
 import SettlementManager from '../components/SettlementManager.vue'
 import SettlementAccountManager from '../components/SettlementAccountManager.vue'
 import PlatformPaymentChannelManager from '../components/PlatformPaymentChannelManager.vue'
+import PlatformPaymentReviewManager from '../components/PlatformPaymentReviewManager.vue'
 
 defineOptions({ name: 'PlatformSettlementPage' })
 const route = useRoute()
@@ -21,6 +23,7 @@ function resolveTab(value: unknown) {
   const name = Array.isArray(value) ? value[0] : value
   return name === '账户审核' || name === 'account' ? 'account'
     : name === '支付通道' || name === 'channel' ? 'channel'
+      : name === '支付审核' || name === 'review' ? 'review'
       : 'ledger'
 }
 const activeTab = ref(resolveTab(route.query.tab))
