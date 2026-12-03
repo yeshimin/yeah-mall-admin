@@ -244,10 +244,10 @@
         label-width="100px"
       >
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="userForm.username" placeholder="请输入用户名"></el-input>
+          <el-input v-model="userForm.username" maxlength="32" placeholder="请输入用户名"></el-input>
         </el-form-item>
         <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="userForm.nickname" placeholder="请输入昵称（选填）" clearable></el-input>
+          <el-input v-model="userForm.nickname" maxlength="32" placeholder="请输入昵称（选填）" clearable></el-input>
         </el-form-item>
         <el-form-item label="密码" prop="password" v-if="!userForm.id">
           <el-input v-model="userForm.password" type="password" placeholder="请输入密码"></el-input>
@@ -256,7 +256,7 @@
           <el-input v-model="userForm.mobile" placeholder="请输入手机号（选填）" clearable></el-input>
         </el-form-item>
         <el-form-item label="邮箱" prop="email">
-          <el-input v-model="userForm.email" placeholder="请输入邮箱（选填）" clearable></el-input>
+          <el-input v-model="userForm.email" maxlength="128" placeholder="请输入邮箱（选填）" clearable></el-input>
         </el-form-item>
         <el-form-item label="性别" prop="gender">
           <el-select v-model="userForm.gender" placeholder="请选择性别" clearable>
@@ -558,7 +558,8 @@ const userRules = reactive<FormRules>({
     { pattern: /^(?:0|86|\+86)?1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
   ],
   email: [
-    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' }
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' },
+    { max: 128, message: '邮箱不能超过 128 个字符', trigger: 'blur' }
   ]
 })
 

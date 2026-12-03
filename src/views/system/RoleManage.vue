@@ -131,16 +131,17 @@
         label-width="100px"
       >
         <el-form-item label="角色编码" prop="code">
-          <el-input v-model="roleForm.code" placeholder="请输入角色编码"></el-input>
+          <el-input v-model="roleForm.code" maxlength="32" placeholder="请输入角色编码"></el-input>
         </el-form-item>
         <el-form-item label="角色名称" prop="name">
-          <el-input v-model="roleForm.name" placeholder="请输入角色名称"></el-input>
+          <el-input v-model="roleForm.name" maxlength="32" placeholder="请输入角色名称"></el-input>
         </el-form-item>
         <el-form-item label="描述" prop="remark">
           <el-input
             v-model="roleForm.remark"
             type="textarea"
             :rows="3"
+            maxlength="255"
             placeholder="请输入角色描述"
           ></el-input>
         </el-form-item>
@@ -316,14 +317,14 @@ const clearSelectedRoles = () => {
 const roleRules = reactive<FormRules>({
   code: [
     { required: true, message: '请输入角色编码', trigger: 'blur' },
-    { min: 2, max: 50, message: '角色编码长度在 2 到 50 个字符', trigger: 'blur' }
+    { min: 2, max: 32, message: '角色编码长度在 2 到 32 个字符', trigger: 'blur' }
   ],
   name: [
     { required: true, message: '请输入角色名称', trigger: 'blur' },
-    { min: 2, max: 20, message: '角色名称长度在 2 到 20 个字符', trigger: 'blur' }
+    { min: 2, max: 32, message: '角色名称长度在 2 到 32 个字符', trigger: 'blur' }
   ],
   remark: [
-    { max: 100, message: '角色描述不能超过 100 个字符', trigger: 'blur' }
+    { max: 255, message: '角色描述不能超过 255 个字符', trigger: 'blur' }
   ]
 })
 
